@@ -440,6 +440,9 @@ select.band-sel{border-left:8px solid var(--bc, var(--line));padding-left:8px}
 .tool-tile.logged{border-color:var(--recover);background:color-mix(in srgb,var(--recover) 18%,var(--surface))}
 .tool-logged{display:block;font-size:11px;font-weight:600;color:var(--recover)}
 .ag-row.tool .ag-bar{background:var(--recover)}
+.tpl-group{display:flex;align-items:center;gap:8px;margin-bottom:8px;flex-wrap:wrap}
+.tpl-lbl{font-size:12px;font-weight:700;color:var(--muted);min-width:92px}
+.tpl-group:last-of-type{margin-bottom:14px}
 .stack-row{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:10px 0;border-bottom:1px solid var(--line)}
 /* Title Case for titles and names */
 h2,h3,h4,.wk-title{text-transform:capitalize}
@@ -550,6 +553,7 @@ const FOODS = [
  ["Goolsby's Premium Country Sausage Patty",400,13.33,0,37.8,0,0,600,0,0,1.6,0,"patty (45 g)",45],
  ["Kirkland Grass-Fed Butter (salted)",714,0,0,78.6,0,0,536,0,0,0,0,"tbsp (14 g)",14],
  ["Kroger 1% Lowfat Milk",45.8,3.33,5.42,1.04,0,5,52,162.5,125,0,0,"8 oz (240 ml)",240],
+ ["Pasta Prima Chicken & Mozzarella Ravioli",220,14,25,7,2,2,590,160,170,1,0,"1 cup (100 g)",100],
  ["Flour tortilla",312,8.3,51.6,8,3.4,3.4,650,150,120,3.3,0,"8-inch (49 g)",49],
  ["Granola",471,10,64,20,7,24,25,400,60,3,0,"½ cup (60 g)",60],
  ["Sweet potato, baked",90,2,20.7,0.2,3.3,6.5,36,475,38,0.7,19.6,"medium (114 g)",114],
@@ -635,6 +639,7 @@ let trendRange = 14;
 let mode = "local"; // "cloud" when db is available
 let DB = null, UID = null, SAMPLE = null, ASSETS = null;
 
+const ML_PER_OZ = 29.5735; // water is stored in ml and shown in US fluid ounces
 const emptyDay = () => ({meals:[], water:0, workouts:[], recovery:{}, supps:{}, tools:{}, plan:[]});
 const getDay = d => state.days[d] || emptyDay();
 function editDay(d, fn){ const day = state.days[d] || (state.days[d] = emptyDay()); fn(day); save("day-"+d); render(); }
@@ -919,7 +924,7 @@ function planExResultsHTML(){
 }
 function planExHTML(){
   const word = pd.kind==="practice" ? "Drills" : "Exercises", chosen = pd.exIds.map(findEx).filter(Boolean);
-  return `${pd.kind!=="practice" ? `<h3 style="margin-top:4px">Templates</h3>${templateChipsHTML("plantemplate", pd.tpl)}` : ""}<label class="f" style="margin-top:4px">${word}<span class="h">Plan what you'll do</span><input class="i" id="planExSearch" type="search" placeholder="Search ${word.toLowerCase()}…" value="${esc(pd.eq||"")}" autocomplete="off"></label>
+  return `${pd.kind!=="practice" ? `<h3 style="margin-top:4px">Templates</h3>${templateChipsHTML("plantemplate", pd.tpl, pd.tplWeek)}` : ""}<label class="f" style="margin-top:4px">${word}<span class="h">Plan what you'll do</span><input class="i" id="planExSearch" type="search" placeholder="Search ${word.toLowerCase()}…" value="${esc(pd.eq||"")}" autocomplete="off"></label>
     <div class="results" id="planExResults" style="margin-top:-4px">${planExResultsHTML()}</div>
     ${chosen.length ? `<div class="plan-items">${chosen.map(e => `<div class="plan-item" style="grid-template-columns:minmax(0,1fr) auto 28px"><span class="nm">${esc(e.name)}</span><span class="small muted">${esc(secName(e.section))}</span><button class="x" data-act="planex" data-v="${esc(e.id)}" aria-label="Remove ${esc(e.name)}">×</button></div>`).join("")}</div>
       <p class="small muted" style="margin:6px 0 0">${chosen.length} ${word.toLowerCase()} planned. They'll be added when you start the session.</p>` : `<p class="small muted" style="margin:8px 0 0">No ${word.toLowerCase()} added yet.</p>`}`;
@@ -1015,7 +1020,7 @@ function renderPlanDlg(){
 }
 function savePlan(close=true){
   const p = {id: pd.id || uid(), kind: pd.kind, time: pd.time || "12:00", done:false};
-  if(pd.kind==="meal"){ p.meal = pd.meal; p.note = (pd.note||"").trim(); p.items = (pd.items||[]).map(it => ({...it, n: planItemN(it)})); } else if(pd.kind==="recovery"){ p.tools = (pd.tools||[]).map(t => ({...t})); } else { p.title = (pd.title||"").trim(); p.sections = pd.sections; p.dur = +pd.dur||0; p.exIds = [...(pd.exIds||[])]; if(!p.sections.length) p.sections = [...new Set(p.exIds.map(findEx).filter(Boolean).map(e => groupOf(e.section) || e.section).filter(k => k !== "program"))]; }
+  if(pd.kind==="meal"){ p.meal = pd.meal; p.note = (pd.note||"").trim(); p.items = (pd.items||[]).map(it => ({...it, n: planItemN(it)})); } else if(pd.kind==="recovery"){ p.tools = (pd.tools||[]).map(t => ({...t})); } else { p.title = (pd.title||"").trim(); p.sections = pd.sections; p.dur = +pd.dur||0; p.exIds = [...(pd.exIds||[])]; p.tpl = pd.tpl || null; p.tplWeek = pd.tplWeek || null; if(!p.sections.length) p.sections = [...new Set(p.exIds.map(findEx).filter(Boolean).map(e => groupOf(e.section) || e.section).filter(k => k !== "program"))]; }
   const target = pd.date || cur;
   if(pd.editing && target !== cur) editDay(cur, d => { d.plan = (d.plan||[]).filter(x => x.id !== p.id); });
   editDay(target, d => { d.plan = d.plan || []; const i = d.plan.findIndex(x => x.id===p.id); if(i>=0) d.plan[i] = p; else d.plan.push(p); });
@@ -1087,7 +1092,7 @@ function renderToday(){
       <div class="kcal-line"><span class="n">${r0(t.kcal)}</span><span class="of">of ${r0(kt)} kcal</span>
         <span class="rem" style="color:${remaining<0?"var(--warn)":"var(--ink)"}">${remaining>=0 ? r0(remaining)+" left" : r0(-remaining)+" over"}</span></div>
       ${lane("p","Protein",t.p,T.p,"g")}${lane("c","Carbs",t.c,T.c,"g")}${lane("f","Fat",t.f,T.f,"g")}${lane("g","Fiber",t.fib,T.fib,"g")}
-      ${lane("w","Water",day.water||0,T.water,"ml")}
+      ${lane("w","Water",(day.water||0)/ML_PER_OZ,T.water/ML_PER_OZ,"oz")}
     </div>
     </div>
     <div>
@@ -1258,7 +1263,7 @@ function renderFood(){
     return `<tr><td>${NUT[k].l} ${lim?'<span class="muted small">(limit)</span>':""} ${flag}</td><td>${k==="fe"?r1(v):r0(v)} / ${r0(tg)} ${NUT[k].u}</td>
       <td><div class="track ${lim&&v>tg?"over":""}"><div class="fill" style="width:${clamp(pct,0,100)}%;background:${k==="p"?"var(--protein)":k==="c"?"var(--carbs)":k==="f"?"var(--fat)":lim&&v>tg?"var(--warn)":"var(--recover)"}"></div></div></td></tr>`;
   }).join("");
-  const glasses = Math.round(T.water/250), on = Math.round((day.water||0)/250);
+  const glasses = Math.round(T.water/(8*ML_PER_OZ)), on = Math.round((day.water||0)/(8*ML_PER_OZ));
   return `
   <div class="sec-head"><h2>Meals <span class="nt">· ${r0(t.kcal)} of ${r0(kt)} kcal</span></h2>
     ${hasYesterday && !day.meals.length ? `<button class="btn ghost sm" data-act="copyyday">Copy yesterday's meals</button>` : ""}</div>
@@ -1272,9 +1277,9 @@ function renderFood(){
       </div>
       <div class="panel">
         <h2>Water</h2>
-        <div class="water"><div class="drops" aria-label="${day.water||0} of ${T.water} ml">${Array.from({length:Math.max(glasses,on)},(_,i)=>`<span class="drop ${i<on?"on":""}"></span>`).join("")}</div></div>
-        <p class="small" style="margin:10px 0">${r0(day.water||0)} of ${r0(T.water)} ml</p>
-        <div class="actions"><button class="btn ghost sm" data-act="water" data-v="-250">− 250</button><button class="btn sm" data-act="water" data-v="250">+ 250 ml</button><button class="btn ghost sm" data-act="water" data-v="500">+ 500 ml</button></div>
+        <div class="water"><div class="drops" aria-label="${r0((day.water||0)/ML_PER_OZ)} of ${r0(T.water/ML_PER_OZ)} oz">${Array.from({length:Math.max(glasses,on)},(_,i)=>`<span class="drop ${i<on?"on":""}"></span>`).join("")}</div></div>
+        <p class="small" style="margin:10px 0">${r0((day.water||0)/ML_PER_OZ)} of ${r0(T.water/ML_PER_OZ)} oz</p>
+        <div class="actions"><button class="btn ghost sm" data-act="water" data-v="${-8*ML_PER_OZ}">− 8 oz</button><button class="btn sm" data-act="water" data-v="${8*ML_PER_OZ}">+ 8 oz</button><button class="btn ghost sm" data-act="water" data-v="${16*ML_PER_OZ}">+ 16 oz</button></div>
       </div>
     </div>
   </div>`;
@@ -1530,7 +1535,7 @@ const PTYPES = ["Practice","Bullpen","Batting Practice","Live At-Bats","Defense"
 
 
 function libFor(sec){ const own = (state.profile.customEx||[]).filter(e => e.section===sec);
-  if(sec==="ofs") return [...ofsLibrary(), ...own];
+  if(sec==="ofs") return [...ofsLibrary(), ...prsLibrary(), ...own];
   if(GROUPS[sec]) return [...GROUPS[sec].subs.flatMap(([k]) => libFor(k)), ...own]; return [...(LIBRARY[sec]||[]), ...own]; }
 function libListHTML(sec, opts={}){ const g = groupOf(sec); if(!g) return libFor(sec).map(e => libRowHTML(e, opts)).join("");
   const G = GROUPS[g], subs = sec===g ? G.subs : G.subs.filter(x => x[0]===sec);
@@ -1540,7 +1545,7 @@ function libListHTML(sec, opts={}){ const g = groupOf(sec); if(!g) return libFor
 function findEx(id){ for(const [k] of [...SECTIONS, ...S2_SUBS, ...PITCH_SUBS, ...PSECTIONS.filter(([k]) => !GROUPS[k])]){ const e = libFor(k).find(x => x.id===id); if(e) return e; }
   const c = (state.profile.customEx||[]).find(x => x.id===id); if(c) return c;
   return (typeof PROGRAM_EX!=="undefined" && PROGRAM_EX.find(x => x.id===id)) || null; }
-const secName = k => { if(k==="program") return "Program"; const g = groupOf(k); if(g && g!==k) return GROUPS[g].prefix + GROUPS[g].subs.find(s => s[0]===k)[1]; return ([...SECTIONS, ...PSECTIONS].find(s => s[0]===k)||[])[1] || ""; };
+const secName = k => { if(k==="program") return "Program"; if(k==="prs") return "Baseball Strong"; const g = groupOf(k); if(g && g!==k) return GROUPS[g].prefix + GROUPS[g].subs.find(s => s[0]===k)[1]; return ([...SECTIONS, ...PSECTIONS].find(s => s[0]===k)||[])[1] || ""; };
 const distU = () => state.profile.units==="lb" ? "yd" : "m";
 const longU = () => state.profile.units==="lb" ? "mi" : "km";
 const wU = () => state.profile.units==="lb" ? "lbs" : "kg";
@@ -1917,6 +1922,102 @@ function programPanelHTML(){
     <label style="display:flex;gap:8px;align-items:center;font-size:14px"><input type="checkbox" data-prog="active" ${c.active?"checked":""}> Show program days on the calendar</label>
     <p class="small muted" style="margin-top:12px;text-align:center;letter-spacing:.02em">${PROGRAM.brand} · ${PROGRAM.motto}</p>`;
 }
+
+/* ---------- PRS27: 3-day strength and power block (Mon / Wed / Fri), weeks 1–4 ---------- */
+const PRS_WARMUP = [
+  ["Warm-up: Jump rope – two feet","https://www.youtube.com/watch?v=alkbZy3KIBY","2×30s","Quiet, low, rhythmic contacts."],
+  ["Warm-up: Jump rope – alternating feet","https://www.youtube.com/watch?v=wcBSn1nq2BA","2×20s","Alternate lightly; keep elbows close."],
+  ["Warm-up: Ankle dorsiflexion mobilization","https://www.youtube.com/watch?v=uLQK9xPxkdw","1×10/side","Drive knee toward wall, heel down."],
+  ["Warm-up: Walking lunge with rotation","https://www.youtube.com/watch?v=EFBNkO_gzZ4","1×8/side","Rotate through upper trunk; stay balanced."],
+  ["Warm-up: World's greatest stretch","https://www.youtube.com/watch?v=-CiWQ2IvY34","1×5/side","Long lunge; rotate slowly."],
+  ["Warm-up: A-skips","https://www.youtube.com/watch?v=RKmVZe45CJI","2×15yd","Tall posture, active foot strike."],
+  ["Warm-up: Low-amplitude pogo jumps","https://www.youtube.com/watch?v=8VddB27UkY4","2×10","Quick ankle rebounds; soft knees."],
+  ["Warm-up: Progressive CMJ","https://www.youtube.com/watch?v=Z3c4QscD1UY","1×3","Build effort, land balanced."]
+];
+const PRS = {
+  name: "PRS27",
+  warmNote: "Dynamic warm-up first, about 10 minutes. Keep rope work low-amplitude and rhythmic; it is not conditioning.",
+  days: {
+    p1: {n:1, dow:"Mon", title:"Strength and vertical power", goal:"Increase force production and preserve CMJ height while developing quick vertical rebound.",
+      notes:["Contrast A: alternate A1 squat and A2 CMJ. Rest 2–3 min after A1 and 2–3 min after A2 before the next round. If jump quality is poor, do the CMJs before strength work or separate the lifts.",
+             "Upper-body B: alternate B1/B2 with 60 sec between exercises; controlled reps, avoid failure.",
+             "Drop height: W1 6 in; W2 6–12 in; W3 6–18 in only if contact time and landing quality support it; W4 best training RSI height. Keep the test height fixed."],
+      ex:[["Drop jump","https://www.youtube.com/watch?v=TBY-a-9DbZA",["3×3","4×3","4×3","2×3"],"90 sec","Step off; spring up without sacrificing height."],
+          ["MB overhead backward throw","https://www.youtube.com/watch?v=uFqrSFTM8d4",["3×4","3×4","3×4","2×3"],"60 sec","Drive hips up; throw into clear space."],
+          ["A1 Back squat","https://www.youtube.com/watch?v=rrJIyZGlK8c",["4×3","4×3","4×3","2×3"],"2–3 min","Brace; accelerate up. Load per table."],
+          ["A2 CMJ","https://www.youtube.com/watch?v=Z3c4QscD1UY",["4×3","4×3","4×3","2×3"],"2–3 min","Maximal height; reset between jumps."],
+          ["B1 DB bench press","https://www.youtube.com/watch?v=AduT4Eq-iP0",["3×6","3×6","3×6","2×6"],"60 sec","Stable shoulders; smooth press."],
+          ["B2 Chest-supported row","https://www.youtube.com/watch?v=LuWGKt8B_7o",["3×8","3×8","3×8","2×8"],"60 sec","Chest stays down; pull elbows back."],
+          ["Bulgarian split squat","https://www.youtube.com/watch?v=TEXl2b3__S4",["3×5","3×5","3×5","2×5"],"90 sec","Each leg; control descent."],
+          ["Standing calf isometric","https://vimeo.com/490526357",["3×30s","3×30s","3×30s","2×20s"],"45 sec","Straight knees; hold heel elevated."],
+          ["Pallof press","https://www.youtube.com/watch?v=HXrLaqNIkTs",["3×8","3×8","3×8","2×8"],"45 sec","Each side; resist trunk rotation."]]},
+    p2: {n:2, dow:"Wed", title:"Elastic and unilateral power", goal:"Quick stretch-shortening cycle performance, stable unilateral landings and rotational explosiveness.",
+      notes:["Reactive emphasis: make every rebound intentional; the jump rope is a brief skill drill, not an endurance set. Keep movement quality high and avoid excessive knee collapse.",
+             "Resistance work: moderate loads; complete reps with speed and control. Equal left/right volume. Reduce optional rope or pogo work if baseball running and fielding volume is high."],
+      ex:[["Jump rope – fast bilateral","https://www.youtube.com/watch?v=alkbZy3KIBY",["3×20s","3×20s","3×20s","2×15s"],"45 sec","Quick, relaxed contacts."],
+          ["Reactive pogo jumps","https://www.youtube.com/watch?v=8VddB27UkY4",["3×10","3×12","4×10","2×8"],"60 sec","Tall; quick ankle rebounds."],
+          ["Low hurdle rebound jumps","https://www.youtube.com/watch?v=s0qCe5MVeYM",["3×4","3×5","4×4","2×3"],"90 sec","Low hurdles; rapid rhythmic contacts."],
+          ["Single-leg CMJ","https://www.youtube.com/watch?v=zoeQTW97-hA",["3×3","3×3","4×3","2×3"],"90 sec","Each leg; jump high, stick landing."],
+          ["MB rotational scoop toss","https://www.youtube.com/watch?v=KN-ilhAvEes",["3×4","3×4","3×4","2×3"],"60 sec","Each side; initiate with hips."],
+          ["Trap-bar deadlift","https://www.youtube.com/watch?v=sNmGkfMhma0",["3×4","3×4","3×4","2×3"],"2 min","Brace; push floor away; reset."],
+          ["Single-leg RDL","https://www.youtube.com/watch?v=6pEL3KxnlEo",["3×6","3×6","3×6","2×6"],"90 sec","Each leg; hinge, keep pelvis level."],
+          ["Half-kneeling landmine press","https://www.youtube.com/watch?v=LN1zCeoIfbE",["3×6","3×6","3×6","2×6"],"60 sec","Each side; ribs down, press forward/up."],
+          ["Pull-up","https://www.youtube.com/watch?v=PHdHnZcbsB8",["3×6","3×6","3×6","2×6"],"60 sec","Control lowering; avoid swinging."],
+          ["Bent-knee soleus isometric","https://www.youtube.com/watch?v=1eG07V55uNU",["3×30s","3×30s","3×30s","2×20s"],"45 sec","Knee flexed; hold heel elevated."],
+          ["Copenhagen plank","https://www.youtube.com/watch?v=E5BsaP30k4A",["2×20s","2×20s","2×20s","1×20s"],"45 sec","Each side; maintain straight trunk."]]},
+    p3: {n:3, dow:"Fri", title:"Strength-speed and explosiveness", goal:"Combine high-force work, light ballistic movements and multidirectional reactive contacts.",
+      notes:["Contrast A: A1 heavy trap-bar deadlift, rest 2–3 min, A2 light trap-bar jump, rest 2–3 min. Repeat. Use a load that permits rapid takeoff and a controlled landing.",
+             "Contrast B: B1 speed back squat, rest 90 sec, B2 broad jump, rest 90 sec. Repeat. If quality drops, increase recovery or separate the paired exercises.",
+             "Drop height: same progression as Monday; never raise the box just to make the drill harder."],
+      ex:[["Drop jump","https://www.youtube.com/watch?v=TBY-a-9DbZA",["3×3","4×3","4×3","2×3"],"90 sec","Quick rebound; retain height."],
+          ["Lateral reactive line hops","https://www.youtube.com/watch?v=zmNwyK_YQ6I",["3×8","3×8","3×8","2×6"],"60 sec","Reps each direction; quick two-foot hops."],
+          ["MB step-behind rotational throw","https://www.youtube.com/watch?v=VdJFugfPdNs",["3×4","3×4","3×4","2×3"],"60 sec","Each side; transfer weight and rotate."],
+          ["A1 Trap-bar deadlift","https://www.youtube.com/watch?v=sNmGkfMhma0",["4×2","4×2","4×2","2×2"],"2–3 min","Heavy but fast; load per table."],
+          ["A2 Trap-bar jump","https://www.youtube.com/watch?v=YhiSmpoQujA",["4×3","4×3","4×3","2×3"],"2–3 min","Light bar; explosive, soft landing."],
+          ["B1 Speed back squat","https://www.youtube.com/watch?v=eUnnYJfE3gM",["3×3","3×3","3×3","2×3"],"90 sec","Controlled down; accelerate up."],
+          ["B2 Standing broad jump","https://www.youtube.com/watch?v=8BRnpWIB3qg",["3×2","3×2","3×2","2×2"],"90 sec","Project forward; stick landing."],
+          ["Explosive push-up","https://www.youtube.com/watch?v=8zBEGGbArj8",["3×5","3×5","3×5","2×4"],"60 sec","Drive hands off floor; soft catch."],
+          ["Single-arm DB row","https://www.youtube.com/watch?v=6KNmHxw-SpE",["3×6","3×6","3×6","2×6"],"60 sec","Each side; stabilize trunk."],
+          ["Lateral lunge","https://www.youtube.com/watch?v=apsp_uuXZTU",["2×6","2×6","2×6","1×6"],"60 sec","Each side; sit into working hip."],
+          ["Farmer carry","https://www.youtube.com/watch?v=8OtwXwrJizk",["3×20yd","3×20yd","3×20yd","2×15yd"],"60 sec","Tall posture; steady steps."]]}
+  }
+};
+function prsDose(d){ const m = /^(\d+)\s*×\s*(.+)$/.exec(d) || [null, 1, d]; return {sets: +m[1], reps: String(m[2]).replace(/(\d)s$/, "$1 s").replace(/(\d)yd$/, "$1 yd")}; }
+function prsMeasure(name, dose){
+  if(/s$/.test(dose) && !/side$/.test(dose)) return "time";
+  if(/yd$/.test(dose)) return /farmer/i.test(name) ? "carry" : "dist";
+  if(/\b(squat|bench|row|deadlift|rdl|landmine|lunge|pull-up|pallof)\b|trap-bar jump/i.test(name) && !/^Warm-up/.test(name)) return "load";
+  return adjMeasure(name, "reps");
+}
+const PRS_EX = Object.entries(PRS.days).flatMap(([dk, d]) => [
+  ...PRS_WARMUP.map(([name, url, dose, cue]) => ({name, url, doses:[dose,dose,dose,dose], rest:"", cue, warm:true})),
+  ...d.ex.map(([name, url, doses, rest, cue]) => ({name, url, doses, rest, cue}))
+].map(e => ({...e, id:`prs-${slug(e.name)}`, section:"ofs", day:dk, measure: prsMeasure(e.name, e.doses[0])})));
+const prsWeek = () => [1,2,3,4].includes(+state.profile.prsWeek) ? +state.profile.prsWeek : 1;
+function prsTarget(e, week){ const f = d => { const x = prsDose(d); return x.sets>1 ? x.sets + " × " + x.reps : x.reps; }, ws = e.doses.map(f), same = ws.every(v => v === ws[0]);
+  const t = week ? ws[week-1] : same ? ws[0] : ws.map((v,i) => `Wk ${i+1}: ${v}`).join(" · "); return `${t}${e.rest ? " · rest " + e.rest : ""}`; }
+function prsLibrary(){
+  const map = new Map(), w = prsWeek();
+  PRS_EX.forEach(e => { const tag = `PRS27-${PRS.days[e.day].n}`; if(map.has(e.id)){ const m = map.get(e.id); if(!m.days.includes(tag)) m.days.push(tag); } else map.set(e.id, {...e, days:[tag]}); });
+  return [...map.values()].map(e => ({...e, cue: `${e.days.length === 3 && e.warm ? "Warm-up, all days" : e.days.join(" · ")} · ${prsTarget(e)} — ${e.cue}`}));
+}
+function prsExercises(dk, week){
+  return PRS_EX.filter(e => e.day===dk).map(e => { const f = measureFields(e.measure), blank = Object.fromEntries(f.map(([k]) => [k,""])), x = prsDose(e.doses[(week||1)-1]);
+    return {exId:e.id, name:e.name, section:"ofs", measure:e.measure, target: prsTarget(e, week), url:e.url, sets: Array.from({length: x.sets}, () => ({...blank}))}; });
+}
+function applyPrs(dk, week){
+  const d = PRS.days[dk]; week = null; // all four weeks show in each exercise's target
+  wd.exercises = prsExercises(dk, week); wd.title = `PRS27-${d.n} · ${d.title}`; wd.type = "Strength"; wd.dur = 75; wd.rpe = 7;
+  wd.program = {day:dk, week, set:"prs"};
+  if(!wd.sections.includes("ofs")) wd.sections.push("ofs"); wd.libTab = "ofs";
+}
+const tplTag = dk => PRS.days[dk] ? `PRS27-${PRS.days[dk].n}` : PROGRAM.days[dk] ? `OFS26-${PROGRAM.days[dk].n}` : "Program";
+function prsBoxHTML(dk, week){
+  const d = PRS.days[dk];
+  return `<div class="prog-box"><b>PRS27-${d.n} · ${esc(d.title)}${week ? ` · Week ${week}` : ""}</b>
+    <small>Goal: ${esc(d.goal)}</small><small style="margin-top:6px">${esc(PRS.warmNote)} Doses are sets × reps; “each” means per side.</small>
+    ${d.notes.map(n => `<small style="margin-top:6px;color:var(--ink)">${esc(n)}</small>`).join("")}</div>`;
+}
 /* Baseball Strong exercises one by one, and OFS26 day templates */
 function ofsLibrary(){
   const map = new Map();
@@ -1935,8 +2036,9 @@ function applyTemplate(dk){
   wd.dur = d.kind==="lift" ? 75 : 40; wd.rpe = d.kind==="lift" ? 7 : 5; wd.program = {day:dk, week: w>=1 ? w : null};
   if(!wd.sections.includes("ofs")) wd.sections.push("ofs"); wd.libTab = "ofs";
 }
-function templateChipsHTML(act, activeKey){
-  return `<div class="chips tpl-chips">${OFS_KEYS().map(k => { const d = PROGRAM.days[k]; return `<button class="chip" aria-pressed="${activeKey===k}" data-act="${act}" data-v="${k}" title="${esc(d.title)}">OFS26-${d.n}</button>`; }).join("")}</div>`;
+function templateChipsHTML(act, activeKey, week){
+  const wk = week || prsWeek(), wAct = act === "plantemplate" ? "planprsweek" : "prsweek";
+  return `<div class="tpl-group"><span class="tpl-lbl">Baseball Strong</span><div class="chips">${OFS_KEYS().map(k => { const d = PROGRAM.days[k]; return `<button class="chip" aria-pressed="${activeKey===k}" data-act="${act}" data-v="${k}" title="${esc(d.title)}">OFS26-${d.n}</button>`; }).join("")}${Object.keys(PRS.days).map(k => { const d = PRS.days[k]; return `<button class="chip" aria-pressed="${activeKey===k}" data-act="${act}" data-v="${k}" title="${esc(d.title)}">PRS27-${d.n}</button>`; }).join("")}</div></div>`;
 }
 function openProgramSession(dk){
   const d = PROGRAM.days[dk], c = progConf(), w = progWeek(cur);
@@ -1984,7 +2086,7 @@ function s2PanelHTML(){
 let pLibSec = "hitting";
 function sessionCardHTML(w){
   const U = state.profile.units, vol = strengthVolume(w);
-  return `<div class="wk"><div class="wk-head"><div>${w.program ? `<span class="tag" style="background:var(--ink);color:var(--bg)">${PROGRAM.days[w.program.day]?`OFS26-${PROGRAM.days[w.program.day].n}`:"Program"}${w.program.week?` · Wk ${w.program.week}`:""}</span> ` : ""}${(w.sections||[]).length ? w.sections.map(k=>`<span class="tag">${esc(secName(k))}</span>`).join(" ") : `<span class="tag">${esc(w.type)}</span>`}<div class="wk-title" style="margin-top:6px">${esc(w.title||w.type)}</div></div>
+  return `<div class="wk"><div class="wk-head"><div>${w.program ? `<span class="tag" style="background:var(--ink);color:var(--bg)">${tplTag(w.program.day)}${w.program.week?` · Wk ${w.program.week}`:""}</span> ` : ""}${(w.sections||[]).length ? w.sections.map(k=>`<span class="tag">${esc(secName(k))}</span>`).join(" ") : `<span class="tag">${esc(w.type)}</span>`}<div class="wk-title" style="margin-top:6px">${esc(w.title||w.type)}</div></div>
       <div class="actions"><button class="btn ghost sm" data-act="dupopen" data-t="session" data-id="${w.id}">Duplicate</button><button class="btn ghost sm" data-act="editwk" data-mode="edit" data-id="${w.id}">Edit</button><button class="x" data-act="delwk" data-id="${w.id}" aria-label="Delete session">×</button></div></div>
     <div class="wk-meta">${w.time?`<span><b>${esc(fmtTime(w.time))}</b></span>`:""}<span><b>${r0(w.dur)}</b> min</span>${w.cat==="practice" ? (w.quality ? `<span>Quality <b>${w.quality}</b> ${QUALITY_WORDS[w.quality]||""}</span>` : "") : `<span>RPE <b>${w.rpe}</b> ${RPE_WORDS[w.rpe]||""}</span>`}<span>Load <b>${r0(w.dur*w.rpe)}</b></span>
     ${num(w.dist)&&+w.dist?`<span><b>${r1(w.dist)}</b> ${U==="kg"?"km":"mi"}</span>`:""}${+w.kcal?`<span><b>${r0(w.kcal)}</b> kcal</span>`:""}${vol&&w.cat!=="practice"?`<span>Volume <b>${r0(vol).toLocaleString()}</b> ${wU()}</span>`:""}</div>
@@ -2557,7 +2659,7 @@ function renderTargets(){
   <div class="grid2">
     <div class="panel">
       <h3>Daily goals</h3>
-      <div class="fgrid">${t("kcal","Calories","kcal")}${t("p","Protein","g")}${t("c","Carbs","g")}${t("f","Fat","g")}${t("fib","Fiber","g")}${t("water","Water","ml",50)}</div>
+      <div class="fgrid">${t("kcal","Calories","kcal")}${t("p","Protein","g")}${t("c","Carbs","g")}${t("f","Fat","g")}${t("fib","Fiber","g")}<label class="f">Water<span class="h">oz</span><input class="i" type="number" min="0" step="1" inputmode="numeric" data-wateroz="1" value="${r0(T.water/ML_PER_OZ)}"></label></div>
       <p class="small muted">Your macros add up to ${r0(macroKcal)} kcal${Math.abs(macroKcal-T.kcal)>100?`, ${r0(Math.abs(macroKcal-T.kcal))} ${macroKcal>T.kcal?"above":"below"} your calorie goal`:""}.</p>
       <h3 style="margin-top:14px">Micronutrients and limits</h3>
       <div class="fgrid">${t("sug","Sugar limit","g")}${t("na","Sodium limit","mg",50)}${t("k","Potassium","mg",50)}${t("ca","Calcium","mg",50)}${t("fe","Iron","mg",1)}${t("vc","Vitamin C","mg",5)}</div>
@@ -2598,7 +2700,7 @@ function calcTargets(){
 }
 function calcPreview(){
   const x = calcTargets(); if(!(x.kcal>0)) return "Fill in all fields to see an estimate.";
-  return `<div class="kc">${x.kcal} kcal</div><div>${macroLine(x)} g · Fiber ${x.fib} g · Water ${x.water} ml</div>`;
+  return `<div class="kc">${x.kcal} kcal</div><div>${macroLine(x)} g · Fiber ${x.fib} g · Water ${r0(x.water/ML_PER_OZ)} oz</div>`;
 }
 
 function render(){
@@ -2655,6 +2757,13 @@ const REST_RAW = [
   // Homemade (calories from you; macros estimated)
   ["Homemade","Pizza · BBQ Chicken Bacon (1 slice)",[243,12,28,9,1,6,550]],
   ["Homemade","Pizza · Meatlovers (1 slice)",[288,13,26,15,1,3,700]],
+  // Meat sauce: 3 lb 93% lean ground beef, 2 × 32 oz Rao's marinara, 2 onions, 4 garlic cloves; about 15 cups
+  ["Homemade","Meat Sauce (1 cup)",[240,21,7,13,1,4.5,510,615,55,3]],
+  // Cottage pie: 3 lb 93% lean ground turkey, 3 russet potatoes, ½ cup whole milk, 1 cup Mexican cheese, 12 oz peas & carrots, 2 cups Rao's marinara; about 8.4 servings
+  ["Homemade","Cottage Pie (1 serving)",[433,37.5,22.4,21.8,2.8,4.5,460,915,172,3.2,8]],
+  // Burritos: 8 La Banderita XL flour tortillas, 8 eggs, ½ cup whole milk, 1 cup Mexican cheese, 1.5 lb Yukon potatoes, plus 16 oz meat; makes 8
+  ["Homemade","Ham & Potato Burrito (1 burrito)",[440,25,50,15,3.2,2.3,1300,545,215,4.2,10]],
+  ["Homemade","Sausage & Potato Burrito (1 burrito)",[575,23,46.5,32.4,3,2.2,1010,500,205,3.8,9]],
   // Premier Protein (frozen)
   ["Premier Protein","Protein Pancakes (frozen) · 1 serving",[210,15,27,3.5,1,5,400]],
   // Dave's Hot Chicken (No Spice; calories and protein from the published chart, other values approximate)
@@ -2940,7 +3049,9 @@ function openWk(id, sec, plan, cat){
   const ex = id ? getDay(cur).workouts.find(w=>w.id===id) : null;
   cat = ex ? (ex.cat || "training") : (cat || (sec && isPracticeSec(sec) ? "practice" : "training"));
   wd = ex ? JSON.parse(JSON.stringify(ex)) : {id:null, cat, type: cat==="practice" ? "Practice" : "Training", title:"", dur:60, rpe: cat==="practice" ? 5 : 6, quality:null, kcal:"", dist:"", notes:"", exercises:[], sections: sec ? [sec] : []};
-  if(plan && !ex){ wd.sections = [...(plan.sections||[])]; wd.title = plan.title||""; wd.dur = plan.dur||60; wd.time = plan.time; wd.planId = plan.id; wd.exercises = wd.exercises || []; (plan.exIds||[]).forEach(id => { const e = findEx(id); if(e) addExToSession(e); }); }
+  if(plan && !ex){ wd.sections = [...(plan.sections||[])]; wd.title = plan.title||""; wd.dur = plan.dur||60; wd.time = plan.time; wd.planId = plan.id; wd.exercises = wd.exercises || []; (plan.exIds||[]).forEach(id => { const e = findEx(id); if(e) addExToSession(e); });
+    if(plan.tpl && PRS.days[plan.tpl]){ applyPrs(plan.tpl, plan.tplWeek || prsWeek()); wd.dur = plan.dur || 75; if(plan.title) wd.title = plan.title; }
+    else if(plan.tpl && PROGRAM.days[plan.tpl]){ applyTemplate(plan.tpl); wd.dur = plan.dur || wd.dur; if(plan.title) wd.title = plan.title; } }
   if(!wd.time && !ex) wd.time = cur===todayStr() ? nowHM() : "17:00";
   wd.warmup = wd.warmup || [];
   wd.sections = wd.sections || []; wd.exercises = (wd.exercises||[]).map(e => ({measure:"load", ...e}));
@@ -2986,10 +3097,11 @@ function renderWkDlg(){
   const autoTitle = wd.sections.map(secName).join(" + ");
   $("#wkDlg").innerHTML = `<div class="dlg-head"><h2 ${wd.recordMode ? 'style="font-size:20px"' : ""}>${wd.recordMode ? esc(wd.title || wd.sections.map(secName).join(" + ") || (wd.cat==="practice" ? "Practice" : "Workout")) : wd.cat==="practice" ? (wd.editing?"Edit Practice":"Build Practice") : (wd.editing?"Edit Session":"Build Session")}</h2><div style="display:flex;align-items:center;gap:6px"><button class="x" data-act="closedlg" aria-label="Close">×</button></div></div>
   <div class="dlg-body">
+    ${wd.program && PRS.days[wd.program.day] ? prsBoxHTML(wd.program.day, wd.program.week) : ""}
     ${wd.program && PROGRAM.days[wd.program.day] ? (() => { const d = PROGRAM.days[wd.program.day]; return `<div class="prog-box"><b>${esc(PROGRAM.name)}${wd.program.week?` · Week ${wd.program.week}`:""}</b>
       <small>Focus: ${esc(d.focus)}</small>${d.kind==="mob"?`<small style="margin-top:6px;color:var(--ink)">${esc(MOB_NOTE)}</small>`:""}</div>`; })() : ""}
     ${wd.recordMode ? `<p class="small muted" style="margin:0 0 12px">Planned${(wd.sections||[]).length?" · "+esc(wd.sections.map(secName).join(" + ")):""}. Record what you did, then tap Save.</p>${gcalBtn(gcalURL(wd.title || wd.sections.map(secName).join(" + ") || (wd.cat==="practice" ? "Practice" : "Workout"), wd.date || cur, wd.time, +wd.dur || 60, (wd.exercises||[]).map(e => "• " + e.name).join("\n")))}` : ""}
-    ${!wd.recordMode && wd.cat!=="practice" ? `<h3>Templates</h3><p class="small muted" style="margin:-4px 0 6px">Load a full Baseball Strong day. You can add or remove exercises after.</p>${templateChipsHTML("wktemplate", wd.program && wd.program.day)}` : ""}
+    ${!wd.recordMode && wd.cat!=="practice" ? `<h3>Templates</h3><p class="small muted" style="margin:-4px 0 6px">Load a full day. PRS27 days include the warm-up and show each week's sets. You can add or remove exercises after.</p>${templateChipsHTML("wktemplate", wd.program && wd.program.day, wd.program && PRS.days[wd.program.day] ? wd.program.week : null)}` : ""}
     ${(wd.recordMode || (wd.editing && wd.cat==="practice")) ? "" : `    <h3>${wd.cat==="practice"?"What Are You Working On?":"What Are You Training?"}</h3>
     <div class="chips sec-chips" style="margin-bottom:14px">${secsFor(wd.cat).map(([k,l]) => `<button class="chip" aria-pressed="${wd.sections.includes(k)}" data-act="wksec" data-v="${k}">${wd.sections.includes(k)?"✓":"+"} ${l}</button>`).join("")}</div>`}
     <div class="fgrid ${wd.editing && wd.cat==="practice" ? "row4" : ""}">
@@ -3057,7 +3169,7 @@ document.addEventListener("click", e => {
     case "saveplan": try { savePlan(); } catch(err){ console.error(err); toast("Couldn't add to calendar: " + ((err && err.message) || err)); } break;
     case "delplan": { const id = pd.id; closeDlg($("#planDlg")); editDay(cur, d => d.plan = (d.plan||[]).filter(x => x.id!==id)); toast("Removed from calendar"); break; }
     case "planpick": { const k = b.dataset.key, f = allFoods().find(x => (x.mine ? "m:"+x.id : "b:"+x.idx) === k); if(f){ pd.items.push(f.mine ? {name:f.name, per:f.per, serv:true, rest:!!f.rest, qty:1} : {name:f.name, per:f.per, serv:false, unit:f.unit, ug:f.ug, inUnits:true, qty:1}); keepScroll("#planDlg", renderPlanDlg); toast(`Added ${f.name}`); } break; }
-    case "planex": { const i = pd.exIds.indexOf(v); if(i>=0) pd.exIds.splice(i,1); else pd.exIds.push(v); keepScroll("#planDlg", renderPlanDlg); break; }
+    case "planex": { pd.tpl = null; const i = pd.exIds.indexOf(v); if(i>=0) pd.exIds.splice(i,1); else pd.exIds.push(v); keepScroll("#planDlg", renderPlanDlg); break; }
     case "plantool": { const i = pd.tools.findIndex(t => t.id===v); if(i>=0) pd.tools.splice(i,1); else { const t = state.profile.tools.find(x => x.id===v); if(t) pd.tools.push({id:t.id, name:t.name, unit:t.unit, amt: num(t.amt)?+t.amt:null, hasTemp:!!t.temp}); } keepScroll("#planDlg", renderPlanDlg); break; }
     case "planunit": { const it = pd.items[+v]; if(it){ const q = +it.qty || 0; it.qty = it.inUnits ? r0(q * it.ug) : r1(q / it.ug) || 1; it.inUnits = !it.inUnits; keepScroll("#planDlg", renderPlanDlg); } break; }
     case "plandel": pd.items.splice(+v, 1); keepScroll("#planDlg", renderPlanDlg); break;
@@ -3069,8 +3181,10 @@ document.addEventListener("click", e => {
     case "plandup": { if(!pd || !pd.editing) break; const id = pd.id, target = pd.date || cur; savePlan(false); closeDlg($("#planDlg")); if(target !== cur){ cur = target; render(); } setTimeout(() => openDup("plan", id), 50); break; }
     case "completeplan": completePlan(b.dataset.id); break;
     case "completeprog": completeProgram(v); break;
-    case "wktemplate": { const had = wd.exercises.length; applyTemplate(v); keepScroll("#wkDlg", renderWkDlg); toast(`Loaded OFS26-${PROGRAM.days[v].n}${had ? " (replaced your exercises)" : ""}`); break; }
-    case "plantemplate": { const d = PROGRAM.days[v]; pd.tpl = v; pd.exIds = PROGRAM_EX.filter(e => e.day===v).map(e => e.id); pd.title = `OFS26-${d.n} · ${d.title}`; pd.dur = d.kind==="lift" ? 75 : 40; if(!pd.sections.includes("ofs")) pd.sections = ["ofs"]; keepScroll("#planDlg", renderPlanDlg); break; }
+    case "wktemplate": { const had = wd.exercises.length; if(PRS.days[v]) applyPrs(v, prsWeek()); else applyTemplate(v); keepScroll("#wkDlg", renderWkDlg); toast(`Loaded ${tplTag(v)}${had ? " (replaced your exercises)" : ""}`); break; }
+    case "prsweek": { state.profile.prsWeek = +v; save("profile"); if(wd && wd.program && PRS.days[wd.program.day]){ applyPrs(wd.program.day, +v); toast(`${tplTag(wd.program.day)} · Week ${v} loaded`); } keepScroll("#wkDlg", renderWkDlg); break; }
+    case "planprsweek": { pd.tplWeek = +v; state.profile.prsWeek = +v; save("profile"); keepScroll("#planDlg", renderPlanDlg); break; }
+    case "plantemplate": if(PRS.days[v]){ const d = PRS.days[v]; pd.tpl = v; pd.tplWeek = pd.tplWeek || prsWeek(); pd.exIds = [...new Set(PRS_EX.filter(e => e.day===v).map(e => e.id))]; pd.title = `PRS27-${d.n} · ${d.title}`; pd.dur = 75; pd.sections = ["ofs"]; keepScroll("#planDlg", renderPlanDlg); break; } { const d = PROGRAM.days[v]; pd.tpl = v; pd.exIds = PROGRAM_EX.filter(e => e.day===v).map(e => e.id); pd.title = `OFS26-${d.n} · ${d.title}`; pd.dur = d.kind==="lift" ? 75 : 40; if(!pd.sections.includes("ofs")) pd.sections = ["ofs"]; keepScroll("#planDlg", renderPlanDlg); break; }
     case "dupopen": openDup(b.dataset.t, b.dataset.id); break;
     case "dupas": dup.as = v; document.querySelectorAll('#dupDlg [data-act="dupas"]').forEach(x => x.setAttribute("aria-pressed", x.dataset.v===v)); break;
     case "dupsave": try { saveDup(); } catch(err){ console.error(err); toast("Couldn't duplicate: " + ((err && err.message) || err)); } break;
@@ -3216,6 +3330,7 @@ document.addEventListener("input", e => {
   if(t.dataset.tlt !== undefined){ tl.items[+t.dataset.tlt].temp = t.value; return; }
   if(t.dataset.mv){ mv[t.dataset.mv] = t.value; return; }
   if(t.dataset.mvq !== undefined){ const it = mv.items[+t.dataset.mvq]; it.mult = t.value; const k = document.querySelector(`[data-mvk="${t.dataset.mvq}"]`); if(k) k.textContent = r0((+it.n.kcal || 0) * (+t.value || 0)) + " kcal"; return; }
+  if(t.dataset.wateroz){ state.profile.targets.water = Math.round((+t.value || 0) * ML_PER_OZ); save("profile"); return; }
   if(t.dataset.rt){ rt[t.dataset.rt] = t.value; return; }
   if(t.dataset.nx){ nx[t.dataset.nx] = t.value; const b = $("#saveNxBtn"); if(b) b.disabled = !nx.name.trim(); return; }
   if(t.dataset.sf && t.type !== "checkbox"){ sd[t.dataset.sf] = t.value; const b = $("#saveSuppBtn"); if(b) b.disabled = !sd.name.trim(); return; }
@@ -3353,8 +3468,8 @@ setAppH(); window.addEventListener("resize", setAppH); if(window.visualViewport)
 /* ==========================================================================
    SUPABASE SETUP — paste your project's values here (Settings → API)
    ========================================================================== */
-const SUPABASE_URL = "https://vcurpxoxyvzokyyoeeir.supabase.co";
-const SUPABASE_ANON_KEY = "sb_publishable_nyto9VAlT4hsQ5SLkX7zPQ_zW5YrFQO";
+const SUPABASE_URL = "https://YOUR-PROJECT-ID.supabase.co";
+const SUPABASE_ANON_KEY = "YOUR-ANON-PUBLIC-KEY";
 const VIDEO_BUCKET = "exercise-videos";
 /* ========================================================================== */
 
