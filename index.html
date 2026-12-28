@@ -1024,7 +1024,7 @@ function renderPlanRecord(){
     ${body}
     ${(isMeal ? items.length : tools.length) ? `<p class="small muted" style="margin-top:10px">Change the amounts to what you actually ${isMeal?"had":"did"}, then tap Save.</p>` : ""}
   </div>
-  <div class="dlg-foot"><button class="btn pl-no" data-act="delplanconfirm">Delete</button><button class="btn pl-yes" data-act="planmodify" style="margin-right:auto">Edit</button>${btn}</div>`;
+  <div class="dlg-foot"><button class="btn pl-no" data-act="delplanconfirm">Delete</button><button class="btn btn-blue" data-act="planrecdup">Duplicate</button><button class="btn pl-yes" data-act="planmodify" style="margin-right:auto">Edit</button>${btn}</div>`;
 }
 function renderPlanDlg(){
   if(pd && pd.view === "record") return renderPlanRecord();
@@ -1046,7 +1046,7 @@ function renderPlanDlg(){
         <label class="f">Duration (min)<input class="i" type="number" inputmode="numeric" min="0" data-pf="dur" value="${esc(pd.dur)}"></label></div>${planExHTML()}`}
   </div>
   <div class="dlg-foot" style="flex-wrap:wrap">${pd.editing?`<button class="btn btn-blue" data-act="plandup">Duplicate</button><button class="btn pl-yes" data-act="plancomplete" style="margin-right:auto">✓ Complete</button><button class="btn pl-yes" data-act="saveplan">Save</button>`
-    :`<button class="btn ghost" data-act="closedlg">Cancel</button><button class="btn" data-act="saveplan">Add to calendar</button>`}</div>`;
+    :`<button class="btn ghost" data-act="closedlg">Cancel</button><button class="btn" data-act="saveplan">${pd.kind==="meal"?"Save":"Add to calendar"}</button>`}</div>`;
 }
 function savePlan(close=true){
   const p = {id: pd.id || uid(), kind: pd.kind, time: pd.time || "12:00", done:false};
@@ -2360,7 +2360,7 @@ function dupLabel(){
   if(dup.t==="session"){ const w = getDay(cur).workouts.find(x => x.id===dup.id); return w ? (w.title || w.type) : "Session"; }
   if(dup.t==="meal"){ const es = mealEntries(dup.id); return es.length ? MEALS_ALL.find(x => x[0]===es[0].meal)[1] + " · " + es.map(m => m.name).join(", ") : "Meal"; }
   if(dup.t==="prog"){ const P = PROGRAM.days[dup.id]; return P ? `OFS26-${P.n} · ${P.title}` : "Program day"; }
-  if(dup.t==="plan"){ const p = (getDay(cur).plan||[]).find(x => x.id===dup.id); return p ? (p.kind==="recovery" ? "Recovery" : p.title || (p.sections||[]).map(secName).join(" + ") || (p.kind==="practice"?"Practice":"Workout")) : "Plan"; }
+  if(dup.t==="plan"){ const p = (getDay(cur).plan||[]).find(x => x.id===dup.id); return p ? (p.kind==="recovery" ? "Recovery" : p.kind==="meal" ? (MEALS_ALL.find(x => x[0]===p.meal)||[,"Meal"])[1] + ((p.items||[]).length ? " · " + p.items.map(it => it.name).join(", ") : "") : p.title || (p.sections||[]).map(secName).join(" + ") || (p.kind==="practice"?"Practice":"Workout")) : "Plan"; }
   return `Recovery · ${toolSummary(cur).join(", ")}`;
 }
 function openDup(t, id){
@@ -2403,7 +2403,7 @@ function saveDup(){
     const copy = {...JSON.parse(JSON.stringify(p)), id:uid(), done:false};
     editDay(target, d => { d.plan = d.plan || []; d.plan.push(copy); });
     if(!asPlan){ const keep = cur; cur = target; completePlan(copy.id); cur = keep; render(); }
-    msg = p.kind==="recovery" ? "Recovery" : (p.title || (p.sections||[]).map(secName).join(" + ") || "Plan");
+    msg = p.kind==="recovery" ? "Recovery" : p.kind==="meal" ? (MEALS_ALL.find(x => x[0]===p.meal)||[,"Meal"])[1] : (p.title || (p.sections||[]).map(secName).join(" + ") || "Plan");
   } else {
     const tools = Object.entries(day0.tools||{}).map(([id,x]) => ({id, name:x.name, unit:x.unit, amt:x.amt, hasTemp:!!x.hasTemp, temp:x.temp}));
     if(asPlan) editDay(target, d => { d.plan = d.plan || []; d.plan.push({id:uid(), kind:"recovery", time:"17:00", done:false, tools: tools.map(({temp, ...t}) => t)}); });
@@ -3407,6 +3407,7 @@ document.addEventListener("click", e => {
     case "planprsweek": { pd.tplWeek = +v; state.profile.prsWeek = +v; save("profile"); keepScroll("#planDlg", renderPlanDlg); break; }
     case "plantemplate": if(PRS.days[v]){ const d = PRS.days[v]; pd.tpl = v; pd.tplWeek = pd.tplWeek || prsWeek(); pd.exIds = [...new Set(PRS_EX.filter(e => e.day===v).map(e => e.id))]; pd.title = `PRS27-${d.n} · ${d.title}`; pd.dur = 75; pd.sections = ["ofs"]; keepScroll("#planDlg", renderPlanDlg); break; } { const d = PROGRAM.days[v]; pd.tpl = v; pd.exIds = PROGRAM_EX.filter(e => e.day===v).map(e => e.id); pd.title = `OFS26-${d.n} · ${d.title}`; pd.dur = d.kind==="lift" ? 75 : 40; if(!pd.sections.includes("ofs")) pd.sections = ["ofs"]; keepScroll("#planDlg", renderPlanDlg); break; }
     case "dupopen": openDup(b.dataset.t, b.dataset.id); break;
+    case "planrecdup": { if(!pd || !pd.id) break; const id = pd.id, target = pd.date || cur; closeDlg($("#planDlg")); if(target !== cur){ cur = target; render(); } setTimeout(() => openDup("plan", id), 50); break; }
     case "dupas": dup.as = v; document.querySelectorAll('#dupDlg [data-act="dupas"]').forEach(x => x.setAttribute("aria-pressed", x.dataset.v===v)); break;
     case "dupsave": try { saveDup(); } catch(err){ console.error(err); toast("Couldn't duplicate: " + ((err && err.message) || err)); } break;
     case "logplanfallback": { const p = savePlan(false); closeDlg($("#planDlg")); if(p.kind==="meal") openFood(p.meal, {time:p.time, planId:p.id}); else openWk(null, null, p, p.kind==="practice" ? "practice" : "training"); break; }
