@@ -627,7 +627,7 @@ const NUT = {
   fib:{l:"Fiber",u:"g"}, sug:{l:"Sugar",u:"g",limit:1}, na:{l:"Sodium",u:"mg",limit:1},
   k:{l:"Potassium",u:"mg"}, ca:{l:"Calcium",u:"mg"}, fe:{l:"Iron",u:"mg"}, vc:{l:"Vitamin C",u:"mg"}
 };
-const MEALS_ALL = [["preworkout","Pre-Workout"],["breakfast","Breakfast"],["preskills","Pre-Skills"],["postworkout","Post-Workout"],["lunch","Lunch"],["postpractice","Post Practice"],["dinner","Dinner"],["snacks","Snacks"]];
+const MEALS_ALL = [["preworkout","Pre-Workout"],["breakfast","Breakfast"],["preskills","Pre-Skills"],["postsession","Post-Session"],["postworkout","Post-Workout"],["lunch","Lunch"],["postpractice","Post Practice"],["dinner","Dinner"],["snacks","Snacks"]];
 // Post-Workout is no longer offered; it stays in MEALS_ALL so food already logged there still shows
 const MEALS = MEALS_ALL.filter(([k]) => k !== "postworkout");
 const mealOpts = curMeal => MEALS_ALL.filter(([k]) => k !== "postworkout" || k === curMeal);
@@ -655,7 +655,7 @@ function defaultProfile(){
     units:"lb", addTrainingKcal:false,
     targets:{kcal:2400,p:150,c:280,f:75,fib:34,sug:50,na:2300,k:3400,ca:1000,fe:8,vc:90,water:3000},
     calc:{sex:"m",age:30,height:175,weight:165,activity:1.55,goal:"maintain",pkg:1.8},
-    myFoods:[], supps:[], tools:[], customEx:[], exVideos:{}, mealTimes:{preworkout:"05:15", breakfast:"07:05", preskills:"08:40", lunch:"12:00", postpractice:"18:00", dinner:"19:00"}
+    myFoods:[], supps:[], tools:[], customEx:[], exVideos:{}, mealTimes:{preworkout:"05:15", breakfast:"07:05", preskills:"08:40", postsession:"11:00", lunch:"12:00", postpractice:"18:00", dinner:"19:00"}
   };
 }
 let state = { profile: defaultProfile(), days: {} };
@@ -811,7 +811,7 @@ function renderTabs(){
 const DEFAULT_MEAL_PRESETS = {preworkout:"05:15", breakfast:"07:05", preskills:"08:40", lunch:"12:00"};
 const mealPreset = k => ((state.profile.mealTimes||{})[k]) || "";
 const mealTimeFor = (d, k) => mealPreset(k) || (k === "preworkout" ? preWorkoutTime(d) : (k === "postworkout" || k === "postpractice") ? postMealTime(d, k) : MEAL_TIME[k] || "12:00");
-const MEAL_TIME = {breakfast:"07:05", preskills:"08:40", preworkout:"05:15", postworkout:"08:30", lunch:"12:00", postpractice:"19:30", dinner:"18:30", snacks:"15:30"};
+const MEAL_TIME = {breakfast:"07:05", preskills:"08:40", postsession:"11:00", preworkout:"05:15", postworkout:"08:30", lunch:"12:00", postpractice:"19:30", dinner:"18:30", snacks:"15:30"};
 // Post meals default to 30 minutes after the day's last training session (Post-Workout) or practice (Post Practice/Game)
 function postMealTime(d, kind){
   const day = getDay(d), ends = [];
@@ -1181,7 +1181,11 @@ const PHORM_STACK = [
   {name:"Micro Factor", brand:"1st Phorm", dose:"1", unit:"packet", timing:"morning", time:"7:05 AM", slot:"Breakfast", note:"With meal"},
   {name:"Multi-Fiber", brand:"1st Phorm", dose:"1", unit:"scoop", timing:"any", time:"12:00 PM", slot:"Lunch", note:"In 8–12 oz water, with meal"},
   {name:"Phormula-1", brand:"1st Phorm", dose:"1–2", unit:"scoop", timing:"post", time:"6:00 PM", slot:"Post-Practice (immediate)", note:"Shake in cold water", n:{kcal:100, p:22, c:3, f:1}},
-  {name:"Ignition", brand:"1st Phorm", dose:"½–1", unit:"scoop", timing:"post", time:"6:00 PM", slot:"Post-Practice (immediate)", note:"Full scoop after heavy conditioning or sprints", n:{kcal:85, c:21.5, k:200, ca:130}}
+  {name:"Ignition", brand:"1st Phorm", dose:"½–1", unit:"scoop", timing:"post", time:"6:00 PM", slot:"Post-Practice (immediate)", note:"Full scoop after heavy conditioning or sprints", n:{kcal:85, c:21.5, k:200, ca:130}},
+  {name:"Phormula-1", brand:"1st Phorm", dose:"1–2", unit:"scoop", timing:"post", time:"11:00 AM", slot:"Post-Session", meal:"postsession", note:"Shake in 10–12 oz cold water", n:{kcal:100, p:22, c:3, f:1}},
+  {name:"Ignition", brand:"1st Phorm", dose:"1", unit:"scoop", timing:"post", time:"11:00 AM", slot:"Post-Session", meal:"postsession", note:"Same shake as Phormula-1", n:{kcal:170, c:43, k:400, ca:260}},
+  {name:"Creatine", brand:"1st Phorm", dose:"5", unit:"g", timing:"post", time:"11:00 AM", slot:"Post-Session", meal:"postsession", note:"Same shake as Phormula-1"},
+  {name:"Magnesium", brand:"1st Phorm", dose:"1", unit:"scoop", timing:"evening", meal:"snacks", note:"Mix in 8 oz water · 420 mg magnesium", n:{}}
 ];
 const suppMin = t => { const m = /^(\d{1,2}):(\d{2})\s*([AP])M$/i.exec(String(t||"").trim()); return m ? (+m[1] % 12 + (/p/i.test(m[3]) ? 12 : 0)) * 60 + +m[2] : 9999; };
 const suppSub = (s, extra) => [s.brand, doseLabel(s), extra, s.note].filter(Boolean).join(" · ");
@@ -1191,6 +1195,7 @@ function suppMealGuess(s){
   if(/pre-?\s?(weights?|workout|lift)/i.test(t)) return "preworkout";
   if(/breakfast/i.test(t)) return "breakfast";
   if(/pre-?\s?skills?/i.test(t)) return "preskills";
+  if(/post-?\s?session/i.test(t)) return "postsession";
   if(/lunch/i.test(t)) return "lunch";
   if(/post-?\s?practice/i.test(t)) return "postpractice";
   if(/dinner/i.test(t)) return "dinner";
@@ -1198,6 +1203,14 @@ function suppMealGuess(s){
 }
 const suppMeal = s => s.meal || suppMealGuess(s);
 const suppNFull = s => Object.fromEntries(NK.map(k => [k, +((s.n||{})[k]) || 0]));
+// The stack item to use for a supplement name in a meal: the one that goes with that meal, else the first with that name
+const suppFor = (name, meal) => { const ss = state.profile.supps.filter(s => s.name.toLowerCase() === String(name).toLowerCase()); return ss.find(s => suppMeal(s) === meal) || ss[0] || null; };
+const suppLogged = (items, s) => items.find(m => m.supp === s.id || (!m.supp && m.name === s.name && /scoop|packet|capsule|tablet|softgel|\bg\b|mg/.test(m.qtyLabel||"")));
+function toggleSuppInMeal(s, mk){
+  const ex = suppLogged(getDay(cur).meals.filter(m => m.meal === mk), s);
+  editDay(cur, d => { if(ex) d.meals = d.meals.filter(m => m.id !== ex.id); else d.meals.push({id:uid(), meal:mk, time:mealTimeFor(cur, mk), name:s.name, qtyLabel:doseLabel(s), n:suppNFull(s), supp:s.id}); });
+  return !ex;
+}
 const MAIN_STACK = [
   {key:/creatine/i, name:"Creatine Monohydrate", dose:5, unit:"g", timing:"any"},
   {key:/fish oil|omega/i, name:"Fish Oil (Omega-3)", dose:1, unit:"softgel", timing:"morning"},
@@ -1215,10 +1228,47 @@ function titleCaseNames(){
   Object.entries(state.days).forEach(([d,day]) => { let dc = false; Object.values(day.supps||{}).forEach(x => { const t = titleCase(x.name); if(t !== x.name){ x.name = t; dc = true; } }); if(dc) days.push(d); });
   return {changed, days};
 }
-function tidyNames(){ const r = titleCaseNames(); if(r.changed) save("profile"); r.days.forEach(d => save("day-"+d)); }
+function tidyNames(){ const r = titleCaseNames(); if(r.changed) save("profile"); r.days.forEach(d => save("day-"+d)); migrateLogs(); }
+/* One-time update of past logs: food entries get the current nutrition for that food, and supplements
+   ticked off on the old checklist become items in their meal (like supplements logged now). */
+function migrateLogs(){
+  const P = state.profile; if((P.logsV||0) >= 1) return;
+  const rest = new Map(REST_FOODS.map(f => [f.name.toLowerCase(), f]));
+  const base = new Map(FOODS.map(r => [r[0].toLowerCase(), {per:Object.fromEntries(NK.map((k,j)=>[k,r[j+1]])), unit:r[12], ug:r[13]}]));
+  const same = (a, b) => NK.every(k => Math.abs((+a[k]||0) - (+b[k]||0)) < 0.05);
+  const hm = t => { const m = suppMin(t); return m < 9999 ? String(Math.floor(m/60)).padStart(2,"0") + ":" + String(m%60).padStart(2,"0") : ""; };
+  let foods = 0, supps = 0; const days = new Set();
+  Object.entries(state.days).forEach(([d, day]) => {
+    (day.meals||[]).forEach(m => {
+      if(m.supp){ const s = P.supps.find(x => x.id === m.supp); if(s){ const n = suppNFull(s); if(!same(n, m.n||{})){ m.n = n; foods++; days.add(d); } } return; }
+      const key = String(m.name||"").toLowerCase(), ql = String(m.qtyLabel||""); let n = null, mm;
+      const f = rest.get(key), bf = base.get(key);
+      if(f && (mm = /^([\d.]+) × item$/.exec(ql))) n = Object.fromEntries(NK.map(k => [k, (f.per[k]||0) * +mm[1]]));
+      else if(bf && (mm = /^([\d.]+) g$/.exec(ql))) n = Object.fromEntries(NK.map(k => [k, (bf.per[k]||0) * +mm[1] / 100]));
+      else if(bf && (mm = /^([\d.]+) × (.+)$/.exec(ql)) && mm[2] === bf.unit) n = Object.fromEntries(NK.map(k => [k, (bf.per[k]||0) * +mm[1] * bf.ug / 100]));
+      else { const s = P.supps.find(x => x.name.toLowerCase() === key); if(s && ql === doseLabel(s)){ n = suppNFull(s); m.supp = s.id; } }
+      if(n && !same(n, m.n||{})){ m.n = n; foods++; days.add(d); }
+    });
+    const ticked = Object.entries(day.supps||{});
+    if(ticked.length){
+      ticked.forEach(([id, x]) => { const s = P.supps.find(y => y.id === id), meal = s ? suppMeal(s) : suppMealGuess(x);
+        if((day.meals||[]).some(m => m.meal === meal && m.supp === id)) return;
+        day.meals.push({id:uid(), meal, time: hm(x.time) || mealTimeFor(d, meal), name: s ? s.name : x.name, qtyLabel: doseLabel(s || x), n: suppNFull(s || x), supp: id}); supps++; });
+      day.supps = {}; days.add(d);
+    }
+  });
+  P.logsV = 1; save("profile"); days.forEach(d => save("day-"+d));
+  if(foods || supps) setTimeout(() => toast(`Updated past logs: ${foods} food entr${foods===1?"y":"ies"}, ${supps} supplement${supps===1?"":"s"} moved into meals`), 800);
+}
 function ensureMainStack(){
   const P0 = state.profile; let ch = false;
   if(!P0.mealPP){ P0.mealTimes = {...(P0.mealTimes||{})}; if(!P0.mealTimes.postpractice) P0.mealTimes.postpractice = "18:00"; P0.mealPP = true; ch = true; }
+  if(!P0.magV1){ if(!(P0.supps||[]).some(s => s.brand === "1st Phorm" && /magnesium/i.test(s.name))) (P0.supps = P0.supps || []).push({id:uid(), ...{name:"Magnesium", brand:"1st Phorm", dose:"1", unit:"scoop", timing:"evening", meal:"snacks", note:"Mix in 8 oz water · 420 mg magnesium", n:{}}}); P0.magV1 = true; ch = true; }
+  if(!P0.postSessV1){ // Post-Session at 11:00 with the same supplements as Pre-Skills
+    P0.mealTimes = {...(P0.mealTimes||{})}; if(!P0.mealTimes.postsession) P0.mealTimes.postsession = "11:00";
+    const pre = (P0.supps||[]).filter(s => (s.meal || suppMealGuess(s)) === "preskills");
+    pre.forEach(s => P0.supps.push({...JSON.parse(JSON.stringify(s)), id:uid(), meal:"postsession", time:"11:00 AM", slot:"Post-Session"}));
+    P0.postSessV1 = true; ch = true; }
   if(!P0.suppMealV1){ (P0.supps||[]).forEach(s => { if(!s.meal) s.meal = suppMealGuess(s); }); P0.suppMealV1 = true; ch = true; }
   if(!P0.mealDin){ P0.mealTimes = {...(P0.mealTimes||{})}; if(!P0.mealTimes.dinner) P0.mealTimes.dinner = "19:00"; P0.mealDin = true; ch = true; }
   return ensureMainStack0() || ch;
@@ -1330,7 +1380,7 @@ function renderFood(){
   const day = getDay(cur), t = totals(day), T = state.profile.targets, kt = kcalTarget(day);
   const meals = MEALS_ALL.filter(([k]) => k !== "postworkout" || day.meals.some(m => m.meal === k)).map(([k,l]) => {
     const items = day.meals.filter(m => m.meal === k), planned = (day.plan||[]).filter(p => p.kind === "meal" && p.meal === k && !p.done);
-    const mk = items.reduce((s,m)=>s+(+m.n.kcal||0),0), stackHere = state.profile.supps.filter(s => suppMeal(s) === k);
+    const mk = items.reduce((s,m)=>s+(+m.n.kcal||0),0), stackHere = state.profile.supps.filter(s => suppMeal(s) === k || items.some(m => m.supp === s.id));
     return `<div class="meal"><div class="meal-head"><h3>${l}${mealPreset(k)?` <span class="muted" style="font-size:13px;font-weight:500">${esc(fmtTime(mealPreset(k)))}</span>`:""}<span class="t">${items.length?r0(mk)+" kcal":""}</span></h3>
       <div style="display:flex;gap:6px"><button class="btn sm" data-act="planmeal" data-meal="${k}">+ Plan</button><button class="btn ghost sm" data-act="addfood" data-meal="${k}">Add</button></div></div>
       ${planned.map(p => { const pn = Object.fromEntries(NK.map(x=>[x,0])); (p.items||[]).forEach(it => { const n = planItemN(it); NK.forEach(x => pn[x] += n[x]); });
@@ -1338,7 +1388,7 @@ function renderFood(){
       ${items.length ? items.map(m => `<div class="item"><div class="nm">${esc(m.name)}<small>${m.time?esc(fmtTime(m.time))+" · ":""}${esc(m.qtyLabel||"")}</small></div>${macroLine(m.n)}
         <div style="display:flex;align-items:center"><span class="kc">${r0(m.n.kcal)}</span><button class="x" data-act="delfood" data-id="${m.id}" aria-label="Remove ${esc(m.name)}">×</button></div></div>`).join("")
         : planned.length || stackHere.length ? "" : `<div class="empty-note">Nothing logged.</div>`}
-      ${stackHere.length ? `<div class="chips" style="margin:8px 0 2px">${stackHere.map(s => { const on = items.some(m => m.supp === s.id);
+      ${stackHere.length ? `<div class="chips" style="margin:8px 0 2px">${stackHere.map(s => { const on = !!suppLogged(items, s);
         return `<button class="chip" aria-pressed="${on}" data-act="mealsupp" data-id="${s.id}" data-meal="${k}" title="${esc(suppSub(s))}">${on?"✓":"+"} ${esc(s.name)} <span class="muted" style="font-weight:400">${esc(doseLabel(s))}</span></button>`; }).join("")}</div>` : ""}</div>`;
   }).join("");
   const hasYesterday = getDay(addDays(cur,-1)).meals.length > 0;
@@ -2956,6 +3006,7 @@ const REST_RAW = [
   ["Homemade","Ham & Potato Burrito (1 burrito)",[440,25,50,15,3.2,2.3,1300,545,215,4.2,10]],
   ["Homemade","Sausage & Potato Burrito (1 burrito)",[575,23,46.5,32.4,3,2.2,1010,500,205,3.8,9]],
   ["Homemade","Chicken Pesto with Pasta (1.5 cups)",[600,40,55,24,3,3,650,600,150,3,5]],
+  ["Homemade","Chicken, Rice & Broccoli Casserole (1 serving)",[402,34.7,37,11.9,1.4,1.4,628,568,158,2.3,17]],
   // Premier Protein (frozen)
   ["Premier Protein","Protein Pancakes (frozen) · 1 serving",[210,15,27,3.5,1,5,400]],
   // Dave's Hot Chicken (No Spice; calories and protein from the published chart, other values approximate)
@@ -3200,7 +3251,11 @@ function renderFoodDlg(){
         ${!f.mine?`<div class="chips"><button class="chip" data-act="unitmode" data-v="g" aria-pressed="${fd.unitMode==="g"}">grams</button><button class="chip" data-act="unitmode" data-v="u" aria-pressed="${fd.unitMode==="u"}">${esc(f.unit)}</button></div>`:""}
       </div><div class="preview" id="foodPreview">${previewHTML(n)}</div>`;
     }
-    body = `<label class="f" style="margin-bottom:0">Find a food<input class="i" id="foodSearch" type="search" placeholder="Chicken, oats, Big Mac…" value="${esc(fd.q)}" autocomplete="off"></label>
+    const sNames = [...new Map(state.profile.supps.map(s => [s.name.toLowerCase(), s])).values()], mItems = getDay(cur).meals.filter(m => m.meal === fd.meal);
+    const suppChips = sNames.length ? `<p class="small muted" style="margin:0 0 6px">Supplements · tap to add to ${esc((MEALS_ALL.find(x => x[0]===fd.meal)||[,"this meal"])[1])}</p>
+      <div class="chips" style="margin-bottom:12px">${sNames.map(s0 => { const s = suppFor(s0.name, fd.meal), on = !!suppLogged(mItems, s);
+        return `<button class="chip" aria-pressed="${on}" data-act="fdsupp" data-name="${esc(s.name)}">${on?"✓":"+"} ${esc(s.name)} <span class="muted" style="font-weight:400">${esc(doseLabel(s))}</span></button>`; }).join("")}</div>` : "";
+    body = `${suppChips}<label class="f" style="margin-bottom:0">Find a food<input class="i" id="foodSearch" type="search" placeholder="Chicken, oats, Big Mac…" value="${esc(fd.q)}" autocomplete="off"></label>
       <div class="results" id="foodResults">${foodResultsHTML()}</div>${sel}`;
   } else if(fd.mode==="plate"){
     body = plateBuilderHTML();
@@ -3245,7 +3300,8 @@ function saveFood(){
   const items = [];
   if(fd.mode==="search"){
     const f = fd.sel.food, n = selNutrients(), q = +fd.qty;
-    items.push({name:f.name, qtyLabel: f.supp ? (q===1 ? f.doseL : `${q} × ${f.doseL}`) : f.rest ? `${q} × item` : f.mine ? `${q} serving${q!==1?"s":""}` : fd.unitMode==="u" ? `${q} × ${f.unit}` : `${q} g`, n});
+    const sp = f.supp ? suppFor(f.name, fd.meal) : null;
+    items.push({...(sp ? {supp: sp.id} : {}), name:f.name, qtyLabel: f.supp ? (q===1 ? f.doseL : `${q} × ${f.doseL}`) : f.rest ? `${q} × item` : f.mine ? `${q} serving${q!==1?"s":""}` : fd.unitMode==="u" ? `${q} × ${f.unit}` : `${q} g`, n});
   } else if(fd.mode==="plate"){
     const P = fd.plate, n = plateTotal(), name = plateName();
     items.push({name, qtyLabel: P.parts.map(p => `${p.label} ${shortFood(p.name)}`).join(", "), n});
@@ -3525,9 +3581,10 @@ document.addEventListener("click", e => {
     case "allsupps": editDay(cur, d => { d.supps = d.supps || {}; state.profile.supps.forEach(s => { if(!d.supps[s.id]) d.supps[s.id] = snapshot(s); }); }); toast("All supplements marked taken"); break;
     case "addsupp": openSupp(null); break;
     case "mealsupp": { const s = state.profile.supps.find(x => x.id === b.dataset.id), mk = b.dataset.meal; if(!s) break;
-      const ex = getDay(cur).meals.find(m => m.meal === mk && m.supp === s.id);
-      editDay(cur, d => { if(ex) d.meals = d.meals.filter(m => m.id !== ex.id); else d.meals.push({id:uid(), meal:mk, time:mealTimeFor(cur, mk), name:s.name, qtyLabel:doseLabel(s), n:suppNFull(s), supp:s.id}); });
-      if(!ex) toast(`${s.name} added to ${(MEALS_ALL.find(x => x[0]===mk)||[,"meal"])[1]}`); break; }
+      if(toggleSuppInMeal(s, mk)) toast(`${s.name} added to ${(MEALS_ALL.find(x => x[0]===mk)||[,"meal"])[1]}`); break; }
+    case "fdsupp": { const s = suppFor(b.dataset.name, fd.meal); if(!s) break;
+      const added = toggleSuppInMeal(s, fd.meal); keepScroll("#foodDlg", renderFoodDlg);
+      toast(`${s.name} ${added ? "added to" : "removed from"} ${(MEALS_ALL.find(x => x[0]===fd.meal)||[,"meal"])[1]}`); break; }
     case "editsupp": openSupp(b.dataset.id); break;
     case "presetsupp": addPreset(+v); break;
     case "fillpreset": { const p = SUPP_PRESETS[+v]; Object.assign(sd, {name:p.name, dose:p.dose, unit:p.unit, timing:p.timing, n:{...(p.n||{})}, showN: !!p.n}); renderSuppDlg(); break; }
