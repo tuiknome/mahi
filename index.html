@@ -455,10 +455,33 @@ h2,h3,h4,.wk-title{text-transform:capitalize}
 .toast.show{opacity:1}
 
 .bottomnav{display:none}
+.ac-wrap{overflow-x:auto;margin-top:6px}
+.ac-table{width:100%;border-collapse:separate;border-spacing:0;font-size:14px;border:1px solid var(--line);border-radius:12px;overflow:hidden}
+.ac-table th{background:#5d6b7e;color:#fff;font-weight:600;padding:10px 8px;text-align:center}
+.ac-table th:last-child{background:#2f3a47}
+.ac-table td{padding:11px 8px;text-align:center;border-top:1px solid var(--line)}
+.ac-table td:first-child{text-align:left;color:var(--muted)}
+.ac-table td.ac-you{font-weight:700}
+.ac-table td small{display:block;font-size:11px;font-weight:600}
+.ac-strong{display:inline-block;font-size:10px;font-weight:700;padding:1px 6px;border-radius:999px;background:#e3f0ff;color:#1d4f91;vertical-align:middle}
+.ac-key{display:flex;gap:14px;justify-content:flex-end;margin-top:8px;color:var(--muted)}
+.ac-key i{display:inline-block;width:11px;height:11px;border-radius:50%;border:1.5px solid var(--line);margin-right:5px;vertical-align:-1px}
+.ac-hist{display:flex;flex-direction:column}
+.ac-hrow{display:grid;grid-template-columns:70px 110px 1fr;gap:8px;align-items:center;text-align:left;background:none;border:0;border-top:1px solid var(--line);padding:9px 0;font:inherit;color:inherit;cursor:pointer}
+@media (max-width:760px){ .ac-hrow{grid-template-columns:64px 1fr} .ac-hrow > span:last-child{grid-column:1 / -1} }
+.ev{display:grid;grid-template-columns:52px minmax(0,1fr) auto;gap:12px;align-items:center;padding:12px 0;border-top:1px solid var(--line);cursor:pointer}
+.panel .sec-head + .ev, .ev-next .ev{border-top:0}
+.ev-date{text-align:center;border:1.5px solid var(--ink);border-radius:10px;padding:5px 0;line-height:1.05}
+.ev-date span{display:block;font-size:11px;font-weight:600;text-transform:uppercase;color:var(--muted)}
+.ev-date b{font-size:21px;font-family:var(--display)}
+.ev-title{font-weight:600;font-size:15px;margin-bottom:2px}
+.ev-tag{display:inline-block;font-size:11px;font-weight:600;padding:0 7px;border:1px solid;border-radius:999px;margin-right:4px}
+.ev-when{color:var(--muted);text-align:right;white-space:nowrap}
+.ev-main a{color:var(--protein)}
 @media (max-width:760px){
   nav.tabs{display:none}
   .top-inner{padding-bottom:10px}
-  .bottomnav{display:grid;grid-template-columns:repeat(7,1fr);position:fixed;left:0;right:0;bottom:0;z-index:30;background:var(--surface);border-top:1px solid var(--line);padding-bottom:env(safe-area-inset-bottom,0px)}
+  .bottomnav{display:grid;grid-template-columns:repeat(8,1fr);position:fixed;left:0;right:0;bottom:0;z-index:30;background:var(--surface);border-top:1px solid var(--line);padding-bottom:env(safe-area-inset-bottom,0px)}
   .bottomnav button{display:flex;flex-direction:column;align-items:center;gap:2px;border:0;background:none;padding:8px 0 6px;min-height:54px;font-size:10.5px;font-weight:600;color:var(--muted);cursor:pointer}
   .bottomnav button svg{width:22px;height:22px}
   .bottomnav button[aria-selected="true"]{color:var(--ink)}
@@ -512,6 +535,8 @@ h2,h3,h4,.wk-title{text-transform:capitalize}
 <dialog id="acctDlg"></dialog>
 <dialog id="exDlg"></dialog>
 <dialog id="confirmDlg"></dialog>
+<dialog id="eventDlg"></dialog>
+<dialog id="acDlg"></dialog>
 <nav class="bottomnav" id="bottomnav" aria-label="Sections"></nav>
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
 
@@ -633,7 +658,7 @@ const MEALS = MEALS_ALL.filter(([k]) => k !== "postworkout");
 const mealOpts = curMeal => MEALS_ALL.filter(([k]) => k !== "postworkout" || k === curMeal);
 const TYPES = ["Strength","Run","Cycle","Swim","Row","HIIT","Sport","Mobility","Walk","Other"];
 const RPE_WORDS = ["","Very easy","Easy","Moderate","Somewhat hard","Hard","Hard","Very hard","Very hard","Near max","Max effort"];
-const TABS = [["today","Today"],["food","Food"],["training","Training"],["practice","Practice"],["recovery","Recovery"],["trends","Trends"],["targets","Targets"]];
+const TABS = [["today","Today"],["events","Events"],["food","Food"],["training","Training"],["practice","Practice"],["recovery","Recovery"],["trends","Trends"],["targets","Targets"]];
 
 /* ---------- Utils ---------- */
 const $ = s => document.querySelector(s);
@@ -790,6 +815,7 @@ function lane(cls, label, val, target, unit){
 function macroLine(n){ return `<span class="macros"><i class="pp">P</i> ${r0(n.p)} · <i class="cc">C</i> ${r0(n.c)} · <i class="ff">F</i> ${r0(n.f)}</span>`; }
 
 const ICONS = {
+  events:'<rect x="3" y="4.5" width="18" height="16" rx="2.5"/><path d="M3 9.5h18M8 2.5v4M16 2.5v4"/><path d="m9 14.5 2 2 4-4"/>',
   practice:'<circle cx="12" cy="12" r="9"/><path d="M7.5 4.5c1.8 2 2.6 4.6 2.2 7.5s-1.8 5.3-3.9 7M16.5 4.5c-1.8 2-2.6 4.6-2.2 7.5s1.8 5.3 3.9 7"/>',
   today:'<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/>',
   food:'<path d="M7 2v8a2 2 0 0 0 4 0V2M9 10v12M17 2c-2 1-3 4-3 7s1 4 3 4v9"/>',
@@ -972,9 +998,10 @@ function openPlanView(id){
   if(p.kind==="workout" || p.kind==="practice"){
     openWk(null, null, p, p.kind==="practice" ? "practice" : "training");
     wd.recordMode = true; if(!wd.title) wd.title = (p.sections||[]).map(secName).join(" + ") || (p.kind==="practice" ? "Practice" : "Workout");
-    renderWkDlg(); return;
+    if(p.draft) Object.assign(wd, JSON.parse(JSON.stringify(p.draft)));
+    wd._orig = wkSnap(); renderWkDlg(); return;
   }
-  openPlan(id); pd.view = "record"; renderPlanDlg();
+  openPlan(id); pd.view = "record"; pd._orig = JSON.stringify({items:pd.items||[], tools:pd.tools||[]}); renderPlanDlg();
 }
 /* Google Calendar: one-tap "add event" links for planned items */
 function gcalURL(title, date, hm, mins, details){
@@ -1015,16 +1042,16 @@ function renderPlanRecord(){
   const isMeal = pd.kind==="meal", title = isMeal ? MEALS_ALL.find(x=>x[0]===pd.meal)[1] : "Recovery";
   const tools = pd.tools||[], items = pd.items||[];
   const toolRows = tools.length ? `<div class="plan-items">${tools.map((t,i) => `<div class="plan-item" style="grid-template-columns:minmax(0,1fr) 72px auto"><span class="nm">${esc(t.name)}</span><input class="i" type="number" inputmode="decimal" min="0" step="any" data-pt="${i}" value="${esc(t.amt??"")}" aria-label="${esc(t.name)} amount"><span class="small muted">${t.unit==="session"?"sessions":t.unit}</span></div>`).join("")}</div>` : `<p class="empty-note">No tools planned. Tap Edit to add some.</p>`;
-  const body = isMeal ? (items.length ? planItemsHTML() : `<p class="empty-note">No foods planned. Tap Save to pick what you had, or Edit to plan foods.</p>`) : toolRows;
-  const btn = isMeal && !items.length ? `<button class="btn pl-yes" data-act="logplan">Save</button>` : `<button class="btn pl-yes" data-act="plancomplete">Save</button>`;
+  const body = isMeal ? (items.length ? planItemsHTML() : `<p class="empty-note">No foods planned. Tap Complete to pick what you had, or Edit to plan foods.</p>`) : toolRows;
+  const btn = (isMeal && !items.length ? `<button class="btn pl-yes" data-act="logplan">✓ Complete</button>` : `<button class="btn pl-yes" data-act="plancomplete">✓ Complete</button>`) + `<button class="btn" data-act="planrecsave">Save</button>`;
   $("#planDlg").innerHTML = `<div class="dlg-head"><h2>${esc(title)}</h2><button class="x" data-act="closedlg" aria-label="Close">×</button></div>
   <div class="dlg-body">
     <p class="small muted" style="margin:0 0 12px">Planned · ${esc(fmtShort(pd.date||cur))} · ${esc(fmtTime(pd.time))}${pd.note?` · ${esc(pd.note)}`:""}</p>
     ${gcalBtn(planGcalURL())}
     ${body}
-    ${(isMeal ? items.length : tools.length) ? `<p class="small muted" style="margin-top:10px">Change the amounts to what you actually ${isMeal?"had":"did"}, then tap Save.</p>` : ""}
+    ${(isMeal ? items.length : tools.length) ? `<p class="small muted" style="margin-top:10px">Change the amounts to what you actually ${isMeal?"had":"did"}. Save keeps the changes on the plan; Complete logs it as done.</p>` : ""}
   </div>
-  <div class="dlg-foot"><button class="btn pl-no" data-act="delplanconfirm">Delete</button><button class="btn btn-blue" data-act="planrecdup">Duplicate</button><button class="btn pl-yes" data-act="planmodify" style="margin-right:auto">Edit</button>${btn}</div>`;
+  <div class="dlg-foot" style="flex-wrap:wrap"><button class="btn pl-no" data-act="delplanconfirm">Delete</button><button class="btn btn-blue" data-act="planrecdup">Duplicate</button><button class="btn pl-yes" data-act="planmodify" style="margin-right:auto">Edit</button>${btn}</div>`;
 }
 function renderPlanDlg(){
   if(pd && pd.view === "record") return renderPlanRecord();
@@ -1263,6 +1290,7 @@ function migrateLogs(){
 function ensureMainStack(){
   const P0 = state.profile; let ch = false;
   if(!P0.mealPP){ P0.mealTimes = {...(P0.mealTimes||{})}; if(!P0.mealTimes.postpractice) P0.mealTimes.postpractice = "18:00"; P0.mealPP = true; ch = true; }
+  if(!P0.armcareV1){ if(!(P0.armcare||[]).length) P0.armcare = [{id:uid(), date:todayStr(), score:77.5, ir:25.2, er:18, scap:14.3, grip:19.9, notes:""}]; P0.armcareV1 = true; ch = true; }
   if(!P0.magV1){ if(!(P0.supps||[]).some(s => s.brand === "1st Phorm" && /magnesium/i.test(s.name))) (P0.supps = P0.supps || []).push({id:uid(), ...{name:"Magnesium", brand:"1st Phorm", dose:"1", unit:"scoop", timing:"evening", meal:"snacks", note:"Mix in 8 oz water · 420 mg magnesium", n:{}}}); P0.magV1 = true; ch = true; }
   if(!P0.postSessV1){ // Post-Session at 11:00 with the same supplements as Pre-Skills
     P0.mealTimes = {...(P0.mealTimes||{})}; if(!P0.mealTimes.postsession) P0.mealTimes.postsession = "11:00";
@@ -1384,7 +1412,7 @@ function renderFood(){
     return `<div class="meal"><div class="meal-head"><h3>${l}${mealPreset(k)?` <span class="muted" style="font-size:13px;font-weight:500">${esc(fmtTime(mealPreset(k)))}</span>`:""}<span class="t">${items.length?r0(mk)+" kcal":""}</span></h3>
       <div style="display:flex;gap:6px"><button class="btn sm" data-act="planmeal" data-meal="${k}">+ Plan</button><button class="btn ghost sm" data-act="addfood" data-meal="${k}">Add</button></div></div>
       ${planned.map(p => { const pn = Object.fromEntries(NK.map(x=>[x,0])); (p.items||[]).forEach(it => { const n = planItemN(it); NK.forEach(x => pn[x] += n[x]); });
-        return `<div class="item" role="button" tabindex="0" data-act="editplan" data-id="${p.id}" style="cursor:pointer"><div class="nm">${esc(p.title || (p.items||[]).map(it => it.name).join(", ") || "Planned meal")}<small><span style="color:var(--protein);font-weight:600">Planned</span>${p.time?" · "+esc(fmtTime(p.time)):""}${p.note?" · "+esc(p.note):""} · tap to log</small></div>${(p.items||[]).length?macroLine(pn):"<span></span>"}<span class="kc muted">${(p.items||[]).length?r0(pn.kcal):""}</span></div>`; }).join("")}
+        return `<div class="item" role="button" tabindex="0" data-act="editplan" data-id="${p.id}" style="cursor:pointer"><div class="nm">${esc(p.title || (p.items||[]).map(it => it.name).join(", ") || "Planned meal")}<small><span style="color:var(--protein);font-weight:600">Planned</span>${p.time?" · "+esc(fmtTime(p.time)):""}${p.note?" · "+esc(p.note):""} · tap to open</small></div>${(p.items||[]).length?macroLine(pn):"<span></span>"}<span class="kc muted">${(p.items||[]).length?r0(pn.kcal):""}</span></div>`; }).join("")}
       ${items.length ? items.map(m => `<div class="item"><div class="nm">${esc(m.name)}<small>${m.time?esc(fmtTime(m.time))+" · ":""}${esc(m.qtyLabel||"")}</small></div>${macroLine(m.n)}
         <div style="display:flex;align-items:center"><span class="kc">${r0(m.n.kcal)}</span><button class="x" data-act="delfood" data-id="${m.id}" aria-label="Remove ${esc(m.name)}">×</button></div></div>`).join("")
         : planned.length || stackHere.length ? "" : `<div class="empty-note">Nothing logged.</div>`}
@@ -2344,7 +2372,51 @@ function drillBrowseHTML(){
     <div class="lib-list">${libListHTML(sec, {session:true})}</div>
     <button class="linkbtn" style="margin-top:8px" data-act="newexsession" data-v="${top}">+ Add your own ${esc(nm)} drill</button>`;
 }
+/* ---------- ArmCare.com test: arm score plus strength as % of body weight ---------- */
+const ARMCARE = [["score","Arm Score","",70,100],["ir","IR Strength","%",20,30],["er","ER Strength","%",20,30],["scap","Scaption Strength","%",15,20],["grip","Grip Strength","%",15,20]];
+const AC_COL = {normal:"", watch:"#F5B94C", warning:"#CF8BE3"};
+let acd = null;
+function acStatus(v, min){ if(!num(v)) return ""; v = +v; return v > min ? "normal" : v >= min * 0.85 ? "watch" : "warning"; }
+const acTests = () => (state.profile.armcare||[]).slice().sort((a,b) => b.date.localeCompare(a.date));
+function armcareHTML(){
+  const T = acTests(), L = T[0], P = T[1];
+  const chips = `<div class="chips sec-chips" style="margin-bottom:14px">${PSECTIONS.map(([k,l]) => `<button class="chip" data-act="plibsec" data-v="${k}">${l}</button>`).join("")}<button class="chip" aria-pressed="true" data-act="plibsec" data-v="armcare">ArmCare.com</button></div>`;
+  const head = `<div class="sec-head"><div><h2 style="text-transform:none">ArmCare.com Test</h2><p class="small muted" style="margin:2px 0 0">${L ? `Latest test ${fmtShort(L.date)}${T.length>1?` · ${T.length} tests`:""}` : "Log each ArmCare.com test to track arm strength over time"}</p></div><button class="btn sm" data-act="addac">+ Log test</button></div>`;
+  if(!L) return chips + head + `<p class="empty-note">No tests yet. Tap + Log test and enter the numbers from the ArmCare.com report.</p>`;
+  const rows = ARMCARE.map(([k,l,u,min,strong]) => { const v = L[k], st = acStatus(v, min), d = P && num(P[k]) && num(v) ? +v - +P[k] : null;
+    return `<tr><td>${l}</td><td class="ac-you" style="${st && st!=="normal" ? `background:${AC_COL[st]};color:#fff` : ""}">${num(v) ? r1(+v) + u : "—"}${+v > strong ? ` <span class="ac-strong">Strong</span>` : ""}${d !== null && Math.abs(d) >= 0.05 ? `<small style="color:${d>0?"var(--good)":"var(--warn)"}">${d>0?"▲":"▼"} ${r1(Math.abs(d))}</small>` : ""}</td><td>&gt;${min}${u}</td><td>&gt;${strong}${u}</td></tr>`; }).join("");
+  const focus = ARMCARE.filter(([k,,,min]) => ["watch","warning"].includes(acStatus(L[k], min))).map(x => x[1]);
+  return chips + head + `<div class="ac-wrap"><table class="ac-table"><thead><tr><th>Arm Strength</th><th>Your score</th><th>Minimum</th><th>Strong arm</th></tr></thead><tbody>${rows}</tbody></table></div>
+    <div class="ac-key small"><span><i></i>Normal</span><span><i style="background:${AC_COL.watch};border-color:${AC_COL.watch}"></i>Watch</span><span><i style="background:${AC_COL.warning};border-color:${AC_COL.warning}"></i>Warning</span></div>
+    ${focus.length ? `<div class="prog-today" style="margin-top:10px"><span><b>Where to focus:</b> ${focus.join(" and ")}</span></div>` : `<p class="small" style="margin-top:10px"><b>Every measure is above the minimum.</b></p>`}
+    ${L.notes ? `<p class="small muted" style="margin-top:8px">${esc(L.notes)}</p>` : ""}
+    <h3 style="margin-top:16px">Test history</h3>
+    <div class="ac-hist">${T.map(t => `<button class="ac-hrow" data-act="editac" data-id="${t.id}"><span>${fmtShort(t.date)}</span><span>Arm Score <b>${num(t.score)?r1(+t.score):"—"}</b></span><span class="small muted">${ARMCARE.slice(1).map(([k,l,u,min]) => `<span style="${["watch","warning"].includes(acStatus(t[k],min))?`color:${AC_COL[acStatus(t[k],min)]};font-weight:600`:""}">${l.split(" ")[0]} ${num(t[k])?r1(+t[k]):"—"}</span>`).join(" · ")}</span></button>`).join("")}</div>
+    <p class="small muted" style="margin-top:8px">Strength is % of body weight. Watch means just under the minimum; Warning means well under it. Tap a test to edit it.</p>`;
+}
+function openAc(id){
+  const ex = id ? (state.profile.armcare||[]).find(t => t.id===id) : null;
+  acd = ex ? {...ex, editing:true} : {id:null, date:cur, score:"", ir:"", er:"", scap:"", grip:"", notes:"", editing:false};
+  renderAcDlg(); openDlg($("#acDlg"));
+}
+function renderAcDlg(){
+  $("#acDlg").innerHTML = `<div class="dlg-head"><h2>${acd.editing?"Edit ArmCare.com test":"Log ArmCare.com test"}</h2><button class="x" data-act="closedlg" aria-label="Close">×</button></div>
+  <div class="dlg-body">
+    <label class="f">Test date<input class="i" type="date" data-ac="date" value="${esc(acd.date)}"></label>
+    <div class="fgrid">${ARMCARE.map(([k,l,u,min,strong]) => `<label class="f">${l}${u?" (%)":""}<input class="i" type="number" inputmode="decimal" step="0.1" min="0" data-ac="${k}" value="${esc(acd[k])}" placeholder="Min >${min} · Strong >${strong}"></label>`).join("")}</div>
+    <label class="f">Notes<textarea class="i" rows="2" data-ac="notes" placeholder="Pre-throwing, after a rest day…">${esc(acd.notes||"")}</textarea></label>
+  </div>
+  <div class="dlg-foot">${acd.editing?`<button class="btn danger" data-act="delac" style="margin-right:auto">Delete</button>`:""}<button class="btn ghost" data-act="closedlg">Cancel</button><button class="btn" data-act="saveac">${acd.editing?"Save":"Add test"}</button></div>`;
+}
+function saveAc(){
+  if(!acd || !acd.date) return;
+  const t = {id: acd.id || uid(), date: acd.date, notes: String(acd.notes||"").trim()};
+  ARMCARE.forEach(([k]) => { t[k] = num(acd[k]) ? +acd[k] : ""; });
+  state.profile.armcare = [...(state.profile.armcare||[]).filter(x => x.id !== t.id), t];
+  save("profile"); closeDlg($("#acDlg")); pLibSec = "armcare"; render(); toast(acd.editing ? "Test saved" : "ArmCare.com test added");
+}
 function practiceLibHTML(){
+  if(pLibSec === "armcare" && !pLibQ.trim()) return armcareHTML();
   const g = groupOf(pLibSec), top = g || pLibSec, nm = g ? GROUPS[g].short : secName(top);
   return `<div class="sec-head"><h2>Drill Library</h2><button class="btn ghost sm" data-act="buildfrom" data-cat="practice" data-v="${top}">Build ${esc(nm)} practice</button></div>
     ${drillSearchBox("pLibSearch", pLibQ)}<div id="pLibBrowse">${pLibBrowseHTML()}</div>`;
@@ -2353,7 +2425,7 @@ let pLibQ = "";
 function pLibBrowseHTML(){
   const g = groupOf(pLibSec), top = g || pLibSec, nm = g ? GROUPS[g].short : secName(top);
   if(pLibQ.trim()) return `<div class="lib-list">${drillSearchHTML(pLibQ, {})}</div>`;
-  return `<div class="chips sec-chips">${PSECTIONS.map(([k,l]) => `<button class="chip" aria-pressed="${top===k}" data-act="plibsec" data-v="${k}">${l}</button>`).join("")}</div>
+  return `<div class="chips sec-chips">${PSECTIONS.map(([k,l]) => `<button class="chip" aria-pressed="${top===k}" data-act="plibsec" data-v="${k}">${l}</button>`).join("")}<button class="chip" data-act="plibsec" data-v="armcare">ArmCare.com</button></div>
     ${g ? `<div class="chips sub-chips">${[[g,"All"],...GROUPS[g].subs].map(([k,l]) => `<button class="chip" aria-pressed="${pLibSec===k}" data-act="plibsec" data-v="${k}">${l}</button>`).join("")}</div>` : ""}
     <div class="lib-list">${libListHTML(pLibSec)}</div>
     <button class="linkbtn" style="margin-top:10px" data-act="newex" data-cat="practice" data-v="${top}">+ Add your own ${esc(nm)} drill</button>`;
@@ -2403,6 +2475,8 @@ function sessionFromPlan(p){
   return {id:uid(), cat, type: cat==="practice" ? "Practice" : "Training", time:p.time||"", program:null, warmup:[], sections:[...(p.sections||[])],
     title: p.title || (p.sections||[]).map(secName).join(" + ") || (cat==="practice" ? "Practice" : "Workout"), dur:+p.dur||60, rpe: cat==="practice" ? 5 : 6, quality:null, kcal:0, dist:0, notes:"", exercises};
 }
+const WK_DRAFT_KEYS = ["exercises","dur","time","rpe","quality","notes","title","warmup","kcal","dist"];
+function wkSnap(){ const o = {}; WK_DRAFT_KEYS.forEach(k => { if(wd[k] !== undefined) o[k] = wd[k]; }); return JSON.stringify(o); }
 function completePlan(id){
   const p = (getDay(cur).plan||[]).find(x => x.id===id); if(!p) return;
   if(p.kind==="recovery"){
@@ -2410,7 +2484,7 @@ function completePlan(id){
     toast("Recovery marked complete"); return;
   }
   if(p.kind==="meal"){ editDay(cur, d => { (p.items||[]).forEach(it => d.meals.push({id:uid(), meal:p.meal, time:p.time, name:it.name, qtyLabel: planItemLabel(it), n: planItemN(it)})); const x = d.plan.find(y => y.id===id); if(x) x.done = true; }); toast("Meal logged"); return; }
-  const w = sessionFromPlan(p);
+  const w = p.draftW ? {...JSON.parse(JSON.stringify(p.draftW)), id:uid()} : sessionFromPlan(p);
   editDay(cur, d => { d.workouts.push(w); const x = d.plan.find(y => y.id===id); if(x) x.done = true; });
   toast(`${w.title} marked complete`);
 }
@@ -2848,6 +2922,70 @@ function lineChart(labels, values, o={}){
   const xl = labels.map((l,i)=> i%every===0 ? `<text x="${x(i)}" y="${H-6}" text-anchor="middle">${esc(l)}</text>` : "").join("");
   return `<svg class="chart" viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc(o.aria||"chart")}">${ticks}<path d="${path}" fill="none" stroke="${o.color}" stroke-width="2"/>${dots}${xl}</svg>`;
 }
+/* ---------- Events: games, tournaments, showcases, tryouts, camps, clinics, appointments ---------- */
+const EVENT_TYPES = [["game","Game","var(--train)"],["tournament","Tournament","var(--train)"],["showcase","Showcase","var(--protein)"],["tryout","Tryout","var(--protein)"],["workout","Workout","var(--good)"],["camp","Camp","var(--good)"],["clinic","Clinic","var(--good)"],["appointment","Appointment","var(--recover)"],["other","Other","var(--muted)"]];
+const EVENT_FILTERS = [["all","All"],["games","Games",["game","tournament"]],["workouts","Workouts",["workout","camp","clinic"]],["showcases","Showcases",["showcase","tryout"]],["appointments","Appointments",["appointment"]]];
+let evFilter = "all", evShowPast = false, ed = null;
+const evType = k => EVENT_TYPES.find(t => t[0]===k) || EVENT_TYPES[EVENT_TYPES.length-1];
+const evEnd = e => e.endDate && e.endDate > e.date ? e.endDate : e.date;
+function evRel(e){
+  const t = todayStr(), n = Math.round((parse(e.date) - parse(t)) / 864e5);
+  if(e.date <= t && evEnd(e) >= t) return n === 0 ? "Today" : "Happening now";
+  if(n === 1) return "Tomorrow"; if(n > 1 && n < 14) return `In ${n} days`; if(n >= 14) return `In ${Math.round(n/7)} weeks`;
+  const a = -Math.round((parse(evEnd(e)) - parse(t)) / 864e5); return a === 1 ? "Yesterday" : `${a} days ago`;
+}
+function evRowHTML(e){
+  const d = parse(e.date), [, tl, col] = evType(e.type), multi = evEnd(e) !== e.date;
+  const when = [d.toLocaleDateString(undefined,{weekday:"short"}) + (multi ? "–" + parse(evEnd(e)).toLocaleDateString(undefined,{weekday:"short", month:"short", day:"numeric"}) : ""), e.time ? fmtTime(e.time) + (e.endTime ? "–" + fmtTime(e.endTime) : "") : ""].filter(Boolean).join(" · ");
+  return `<div class="ev" role="button" tabindex="0" data-act="editevent" data-id="${e.id}">
+    <div class="ev-date"><span>${d.toLocaleDateString(undefined,{month:"short"})}</span><b>${d.getDate()}</b></div>
+    <div class="ev-main"><div class="ev-title">${esc(e.title || tl)}</div>
+      <div class="small muted"><span class="ev-tag" style="color:${col};border-color:${col}">${tl}</span> ${esc(when)}</div>
+      ${e.location ? `<div class="small"><a href="https://maps.apple.com/?q=${encodeURIComponent(e.location)}" target="_blank" rel="noopener" data-stop="1">${esc(e.location)}</a></div>` : ""}
+      ${e.notes ? `<div class="small muted">${esc(e.notes)}</div>` : ""}</div>
+    <div class="ev-when small">${evRel(e)}</div></div>`;
+}
+function renderEvents(){
+  const f = EVENT_FILTERS.find(x => x[0]===evFilter), t = todayStr();
+  const all = (state.profile.events||[]).filter(e => !f[2] || f[2].includes(e.type)).sort((a,b) => (a.date+(a.time||"")).localeCompare(b.date+(b.time||"")));
+  const up = all.filter(e => evEnd(e) >= t), past = all.filter(e => evEnd(e) < t).reverse();
+  const next = up[0];
+  return `
+  <div class="sec-head"><h2>Events</h2><button class="btn" data-act="addevent">+ Event</button></div>
+  <div class="chips section" style="margin-bottom:16px">${EVENT_FILTERS.map(([k,l]) => `<button class="chip" aria-pressed="${evFilter===k}" data-act="evfilter" data-v="${k}">${l}</button>`).join("")}</div>
+  ${next ? `<div class="panel section ev-next"><p class="small muted" style="margin:0 0 4px">Next up · ${evRel(next)}</p>${evRowHTML(next)}</div>` : ""}
+  <div class="panel section"><div class="sec-head"><h3 style="margin:0">${next ? "Later" : "Upcoming"}</h3><span class="small muted">${Math.max(0, up.length - (next?1:0)) || ""}</span></div>
+    ${up.length > (next?1:0) ? up.slice(next?1:0).map(evRowHTML).join("") : `<p class="empty-note">${up.length ? "Nothing else coming up." : "No upcoming events. Tap + Event to add a game, workout, showcase or appointment."}</p>`}</div>
+  ${past.length ? `<div class="panel section"><div class="sec-head"><h3 style="margin:0">Past</h3><button class="btn ghost sm" data-act="evpast">${evShowPast ? "Hide" : `Show ${past.length}`}</button></div>${evShowPast ? past.slice(0,50).map(evRowHTML).join("") : ""}</div>` : ""}`;
+}
+function openEvent(id){
+  const ex = id ? (state.profile.events||[]).find(e => e.id===id) : null;
+  ed = ex ? {...ex, editing:true} : {id:null, type: (EVENT_FILTERS.find(x => x[0]===evFilter)||[])[2]?.[0] || "game", title:"", date:cur, time:"", endTime:"", endDate:"", location:"", notes:"", editing:false};
+  renderEventDlg(); openDlg($("#eventDlg")); if(!ex) setTimeout(() => { const i = $("#evTitle"); if(i) i.focus(); }, 50);
+}
+function renderEventDlg(){
+  const ph = {game:"vs. Cardinals", tournament:"Perfect Game Fall Classic", workout:"Team workout", showcase:"PBR Texas Underclass", tryout:"High school tryouts", camp:"University pitching camp", clinic:"Hitting clinic", appointment:"Physical therapy", other:"Event name"}[ed.type];
+  $("#eventDlg").innerHTML = `<div class="dlg-head"><h2>${ed.editing?"Edit event":"Add event"}</h2><button class="x" data-act="closedlg" aria-label="Close">×</button></div>
+  <div class="dlg-body">
+    <div class="chips" style="margin-bottom:12px">${EVENT_TYPES.map(([k,l]) => `<button class="chip" aria-pressed="${ed.type===k}" data-act="evtype" data-v="${k}">${l}</button>`).join("")}</div>
+    <label class="f">Name<input class="i" id="evTitle" data-ef="title" value="${esc(ed.title)}" placeholder="${esc(ph)}" autocomplete="off"></label>
+    <div class="fgrid">
+      <label class="f">Date<input class="i" type="date" data-ef="date" value="${esc(ed.date)}"></label>
+      <label class="f">Start<input class="i" type="time" data-ef="time" value="${esc(ed.time)}"></label>
+      <label class="f">End<input class="i" type="time" data-ef="endTime" value="${esc(ed.endTime||"")}"></label>
+    </div>
+    <label class="f">Last day <span class="muted small">(for tournaments and camps over several days)</span><input class="i" type="date" data-ef="endDate" value="${esc(ed.endDate||"")}" min="${esc(ed.date)}"></label>
+    <label class="f">Location<input class="i" data-ef="location" value="${esc(ed.location)}" placeholder="Field, facility or address" autocomplete="off"></label>
+    <label class="f">Notes<textarea class="i" data-ef="notes" rows="3" placeholder="Arrival time, uniform, what to bring…">${esc(ed.notes)}</textarea></label>
+  </div>
+  <div class="dlg-foot">${ed.editing?`<button class="btn danger" data-act="delevent" style="margin-right:auto">Delete</button>`:""}<button class="btn ghost" data-act="closedlg">Cancel</button><button class="btn" data-act="saveevent" id="saveEvBtn" ${ed.date?"":"disabled"}>${ed.editing?"Save":"Add event"}</button></div>`;
+}
+function saveEvent(){
+  if(!ed || !ed.date) return;
+  const e = {id: ed.id || uid(), type: ed.type, title: String(ed.title||"").trim(), date: ed.date, time: ed.time||"", endTime: ed.endTime||"", endDate: ed.endDate && ed.endDate > ed.date ? ed.endDate : "", location: String(ed.location||"").trim(), notes: String(ed.notes||"").trim()};
+  const list = (state.profile.events||[]).filter(x => x.id !== e.id); list.push(e); state.profile.events = list;
+  save("profile"); closeDlg($("#eventDlg")); render(); toast(ed.editing ? "Event saved" : `${e.title || evType(e.type)[1]} added`);
+}
 function renderTrends(){
   const n = trendRange, days = Array.from({length:n},(_,i)=>addDays(cur,i-n+1)), T = state.profile.targets;
   const lab = days.map(d => { const x = parse(d); return n<=7 ? x.toLocaleDateString(undefined,{weekday:"short"}) : `${x.getMonth()+1}/${x.getDate()}`; });
@@ -2947,7 +3085,7 @@ function calcPreview(){
 function render(){
   renderTabs(); if(typeof renderAcctBtn === "function" && typeof SESSION !== "undefined" && SESSION) renderAcctBtn();
   const m = $("#main");
-  m.innerHTML = tab==="today" ? renderToday() : tab==="food" ? renderFood() : tab==="training" ? renderTraining() : tab==="practice" ? renderPractice() : tab==="recovery" ? renderRecovery() : tab==="trends" ? renderTrends() : renderTargets();
+  m.innerHTML = tab==="today" ? renderToday() : tab==="food" ? renderFood() : tab==="training" ? renderTraining() : tab==="practice" ? renderPractice() : tab==="recovery" ? renderRecovery() : tab==="trends" ? renderTrends() : tab==="events" ? renderEvents() : renderTargets();
 }
 
 /* ---------- Food dialog ---------- */
@@ -3401,7 +3539,7 @@ function renderWkDlg(){
     ${wd.program && PRS.days[wd.program.day] ? prsBoxHTML(wd.program.day, wd.program.week) : ""}
     ${wd.program && PROGRAM.days[wd.program.day] ? (() => { const d = PROGRAM.days[wd.program.day]; return `<div class="prog-box"><b>${esc(PROGRAM.name)}${wd.program.week?` · Week ${wd.program.week}`:""}</b>
       <small>Focus: ${esc(d.focus)}</small>${d.kind==="mob"?`<small style="margin-top:6px;color:var(--ink)">${esc(MOB_NOTE)}</small>`:""}</div>`; })() : ""}
-    ${wd.recordMode ? `<p class="small muted" style="margin:0 0 12px">Planned${(wd.sections||[]).length?" · "+esc(wd.sections.map(secName).join(" + ")):""}. Record what you did, then tap Save.</p>${gcalBtn(gcalURL(wd.title || wd.sections.map(secName).join(" + ") || (wd.cat==="practice" ? "Practice" : "Workout"), wd.date || cur, wd.time, +wd.dur || 60, (wd.exercises||[]).map(e => "• " + e.name).join("\n")))}` : ""}
+    ${wd.recordMode ? `<p class="small muted" style="margin:0 0 12px">Planned${(wd.sections||[]).length?" · "+esc(wd.sections.map(secName).join(" + ")):""}. Record what you did. Save keeps your changes on the plan; Complete logs it as done.</p>${gcalBtn(gcalURL(wd.title || wd.sections.map(secName).join(" + ") || (wd.cat==="practice" ? "Practice" : "Workout"), wd.date || cur, wd.time, +wd.dur || 60, (wd.exercises||[]).map(e => "• " + e.name).join("\n")))}` : ""}
     ${!wd.recordMode && wd.cat!=="practice" ? `<h3>Templates</h3><p class="small muted" style="margin:-4px 0 6px">Load a full day. PRS27 days include the warm-up and show each week's sets. You can add or remove exercises after.</p>${templateChipsHTML("wktemplate", wd.program && wd.program.day, wd.program && PRS.days[wd.program.day] ? wd.program.week : null)}` : ""}
     ${(wd.recordMode || (wd.editing && wd.cat==="practice")) ? "" : `    <h3>${wd.cat==="practice"?"What Are You Working On?":"What Are You Training?"}</h3>
     <div class="chips sec-chips" style="margin-bottom:14px">${secsFor(wd.cat).map(([k,l]) => `<button class="chip" aria-pressed="${wd.sections.includes(k)}" data-act="wksec" data-v="${k}">${wd.sections.includes(k)?"✓":"+"} ${l}</button>`).join("")}</div>`}
@@ -3424,15 +3562,19 @@ function renderWkDlg(){
     ${libHTML}`}`}
     <label class="f" style="margin-top:16px">Notes<textarea class="i" data-wk="notes" placeholder="How it felt, splits, anything to remember">${esc(wd.notes)}</textarea></label>
   </div>
-  <div class="dlg-foot" style="flex-wrap:wrap">${wd.recordMode ? `<button class="btn pl-no" data-act="delplanrec">Delete</button><button class="btn pl-yes" data-act="wkmodify" style="margin-right:auto">Edit</button>` : `<button class="btn btn-blue" data-act="dupwkdlg" style="margin-right:auto">Duplicate</button>`}<button class="btn pl-yes" data-act="savewk">Save</button></div>`;
+  <div class="dlg-foot" style="flex-wrap:wrap">${wd.recordMode ? `<button class="btn pl-no" data-act="delplanrec">Delete</button><button class="btn pl-yes" data-act="wkmodify" style="margin-right:auto">Edit</button><button class="btn pl-yes" data-act="savewk">✓ Complete</button><button class="btn" data-act="savewkdraft">Save</button>` : `<button class="btn btn-blue" data-act="dupwkdlg" style="margin-right:auto">Duplicate</button><button class="btn pl-yes" data-act="savewk">Save</button>`}</div>`;
 }
 function saveWk(){ if(!wd || wd._saved) return;
   try { saveWkInner(); wd._saved = true; } catch(err){ console.error(err); toast("Couldn't save: " + ((err && err.message) || err)); } }
-function saveWkInner(){
+function buildWk(){
   const keep = s => Object.values(s).some(v => num(v) && +v > 0);
   const w = {id: wd.id || uid(), cat: wd.cat || "training", type:wd.type, time: wd.time || "", program: wd.program || null, warmup: wd.warmup || [], sections:wd.sections, title:(wd.title||"").trim() || wd.sections.map(secName).join(" + "), dur:+wd.dur||0, rpe:+wd.rpe||0, quality: wd.cat==="practice" && wd.quality ? +wd.quality : null, kcal:+wd.kcal||0, dist:+wd.dist||0, notes:wd.notes||"",
     exercises: wd.exercises.filter(e => e.name && !(/\(your choice\)/.test(e.name) && !e.sets.some(keep))).map(e => ({exId:e.exId||null, name:e.name, section:e.section||null, measure:e.measure||"load", target:e.target||null, url:e.url||null,
       sets: e.measure==="swinglog" ? e.sets.filter(s => s.type).map(s => ({type:s.type, speed: num(s.speed)&&s.speed!=="" ? +s.speed : null, ev: num(s.ev)&&s.ev!=="" ? +s.ev : null})) : e.measure==="pitchlog" ? e.sets.filter(s => s.type).map(s => ({type:s.type, exec: s.exec ? 1 : 0, velo: hasVelo(s) ? +s.velo : null})) : e.sets.filter(keep).map(s => Object.fromEntries(Object.entries(s).map(([k,v]) => [k, (k==="band" || k==="type") ? (v||"") : num(v) ? +v : 0])))}))};
+  return w;
+}
+function saveWkInner(){
+  const w = buildWk();
   markPlanDone(wd.planId);
   const target = wd.date || cur;
   if(target !== cur && wd.editing) editDay(cur, d => { d.workouts = d.workouts.filter(x => x.id!==w.id); });
@@ -3479,6 +3621,9 @@ document.addEventListener("click", e => {
       if(p0){ closeDlg($("#planDlg")); markPlanDone(p0.id); editDay(cur, d => p0.items.forEach(it => d.meals.push({id:uid(), meal:p0.meal, time:p0.time, name:it.name, qtyLabel: planItemLabel(it), n: planItemN(it)}))); toast(`Logged ${p0.items.length} item${p0.items.length>1?"s":""} to ${MEALS_ALL.find(x=>x[0]===p0.meal)[1]}`); break; } }
     if(pd.kind==="recovery"){ const p1 = savePlan(false); closeDlg($("#planDlg")); markPlanDone(p1.id); editDay(cur, d => { d.tools = d.tools || {}; (p1.tools||[]).forEach(t => { d.tools[t.id] = {name:t.name, unit:t.unit, amt: num(t.amt)?+t.amt:null, temp:null, hasTemp:!!t.hasTemp}; }); }); toast(`Logged ${(p1.tools||[]).length} recovery tool${(p1.tools||[]).length===1?"":"s"}`); break; }
     // falls through to the original handler when there are no planned foods
+    case "planrecsave": { if(!pd || !pd.editing) break; const changed = JSON.stringify({items:pd.items||[], tools:pd.tools||[]}) !== pd._orig;
+      if(changed){ savePlan(false); toast("Changes saved · still planned"); } else toast("No changes to save");
+      closeDlg($("#planDlg")); render(); break; }
     case "plancomplete": { if(!pd || !pd.editing) break; const id = pd.id, target = pd.date || cur; savePlan(false); closeDlg($("#planDlg")); if(target !== cur) cur = target; completePlan(id); break; }
     case "plandup": { if(!pd || !pd.editing) break; const id = pd.id, target = pd.date || cur; savePlan(false); closeDlg($("#planDlg")); if(target !== cur){ cur = target; render(); } setTimeout(() => openDup("plan", id), 50); break; }
     case "completeplan": completePlan(b.dataset.id); break;
@@ -3506,6 +3651,17 @@ document.addEventListener("click", e => {
     case "clearday": askConfirm("Clear everything logged on this day?", "Clear day").then(ok => { if(ok){ delete state.days[cur]; save("day-"+cur); render(); toast("Day cleared"); } }); break;
     case "resetall": askConfirm("Delete all meals, sessions, check-ins, saved foods and targets? This can't be undone.", "Delete everything").then(ok => { if(ok) resetAll(); }); break;
     case "closedlg": closeDlg(b.closest("dialog")); break;
+    case "addevent": openEvent(null); break;
+    case "addac": openAc(null); break;
+    case "editac": openAc(b.dataset.id); break;
+    case "saveac": saveAc(); break;
+    case "delac": state.profile.armcare = (state.profile.armcare||[]).filter(x => x.id !== acd.id); save("profile"); closeDlg($("#acDlg")); render(); toast("Test deleted"); break;
+    case "editevent": if(e.target.closest("[data-stop]")) break; openEvent(b.dataset.id); break;
+    case "evfilter": evFilter = v; render(); break;
+    case "evpast": evShowPast = !evShowPast; render(); break;
+    case "evtype": ed.type = v; renderEventDlg(); break;
+    case "saveevent": saveEvent(); break;
+    case "delevent": state.profile.events = (state.profile.events||[]).filter(x => x.id !== ed.id); save("profile"); closeDlg($("#eventDlg")); render(); toast("Event deleted"); break;
     case "confirm-yes": closeDlg($("#confirmDlg"), "yes"); break;
     // food dialog
     case "fdmode": fd.mode = v; fd.err = ""; renderFoodDlg(); break;
@@ -3538,6 +3694,11 @@ document.addEventListener("click", e => {
     case "addset": { const ex = wd.exercises[+b.dataset.ex], last = ex.sets[ex.sets.length-1] || {}; ex.sets.push({...last}); renderWkDlg(); break; }
     case "delset": wd.exercises[+b.dataset.ex].sets.splice(+b.dataset.set,1); renderWkDlg(); break;
     case "savewk": saveWk(); break;
+    case "savewkdraft": { if(!wd || !wd.planId) break; const snap = wkSnap(), id = wd.planId;
+      if(snap !== wd._orig){ let w = null; try { w = buildWk(); } catch(err){}
+        editDay(cur, d => { const p = (d.plan||[]).find(x => x.id === id); if(p){ p.draft = JSON.parse(snap); if(w) p.draftW = w; if(wd.time) p.time = wd.time; if(+wd.dur) p.dur = +wd.dur; } });
+        toast("Changes saved · still planned"); } else toast("No changes to save");
+      wd._saved = true; closeDlg($("#wkDlg")); break; }
     case "swtype": wd.exercises[+b.dataset.ex]._stype = v; keepScroll("#wkDlg", renderWkDlg); break;
     case "swadd": { const ei = +b.dataset.ex, e = wd.exercises[ei], sp = document.querySelector(`#wkDlg [data-swspeed="${ei}"]`), ev = document.querySelector(`#wkDlg [data-swev="${ei}"]`);
       e.sets.push({type: e._stype || "FB", speed: sp ? sp.value : "", ev: ev ? ev.value : ""}); e._ev = ""; e._speed = sp ? sp.value : ""; keepScroll("#wkDlg", renderWkDlg);
@@ -3657,6 +3818,8 @@ document.addEventListener("input", e => {
   if(t.dataset.wateroz){ state.profile.targets.water = Math.round((+t.value || 0) * ML_PER_OZ); save("profile"); return; }
   if(t.dataset.rt){ rt[t.dataset.rt] = t.value; return; }
   if(t.dataset.nx){ nx[t.dataset.nx] = t.value; const b = $("#saveNxBtn"); if(b) b.disabled = !nx.name.trim(); return; }
+  if(t.dataset.ac){ acd[t.dataset.ac] = t.value; return; }
+  if(t.dataset.ef){ ed[t.dataset.ef] = t.value; if(t.dataset.ef === "date"){ const eb = $("#eventDlg [data-ef=endDate]"); if(eb) eb.min = t.value; } const sb = $("#saveEvBtn"); if(sb) sb.disabled = !ed.date; return; }
   if(t.dataset.sf && t.type !== "checkbox"){ sd[t.dataset.sf] = t.value; const b = $("#saveSuppBtn"); if(b) b.disabled = !sd.name.trim(); return; }
   if(t.dataset.sn){ sd.n[t.dataset.sn] = t.value; return; }
   if(t.dataset.tf && t.type !== "checkbox"){ tdlg[t.dataset.tf] = t.value; const b = $("#saveToolBtn");
