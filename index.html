@@ -457,6 +457,15 @@ h2,h3,h4,.wk-title{text-transform:capitalize}
 .toast.show{opacity:1}
 
 .bottomnav{display:none}
+.skill-bars{display:flex;flex-direction:column;margin-top:4px}
+.skill-row,.skill-brk{display:grid;grid-template-columns:116px minmax(0,1fr) 70px;gap:10px;align-items:center;width:100%;background:none;border:0;padding:6px 0;font:inherit;color:inherit;text-align:left}
+.skill-row{cursor:pointer;border-radius:8px}
+.skill-row b,.skill-brk b{text-align:right;font-size:13px;font-variant-numeric:tabular-nums}
+.skill-row b small{display:block;color:var(--muted);font-weight:400;font-size:11px}
+.skill-row.sel .skill-nm{font-weight:700;color:var(--protein)}
+.skill-brk{font-size:13px;padding:4px 0}
+.skill-brk span:first-child{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.skill-detail{margin-top:10px;padding:12px;border:1px solid var(--line);border-radius:12px;background:var(--sunk)}
 .ac-wrap{overflow-x:auto;margin-top:6px}
 .ac-table{width:100%;border-collapse:separate;border-spacing:0;font-size:14px;border:1px solid var(--line);border-radius:12px;overflow:hidden}
 .ac-table th{background:#5d6b7e;color:#fff;font-weight:600;padding:10px 8px;text-align:center}
@@ -1778,7 +1787,7 @@ const groupOf = k => GROUPS[k] ? k : Object.keys(GROUPS).find(g => GROUPS[g].sub
 const isPracticeSec = k => PSECTIONS.some(s => s[0]===k) || !!groupOf(k);
 const isS2 = k => groupOf(k) === "s2all";
 const QUALITY_WORDS = ["","Very poor","Poor","Below average","Fair","Average","Decent","Good","Very good","Great","Excellent"];
-const PTYPES = ["Practice","Bullpen","Batting Practice","Live At-Bats","Defense","Throwing","Game","Other"];
+const PTYPES = ["Practice","Team Practice","Bullpen","Batting Practice","Live At-Bats","Defense","Throwing","Game","Other"];
 
 
 function libFor(sec){ const own = (state.profile.customEx||[]).filter(e => e.section===sec);
@@ -3016,6 +3025,7 @@ function renderTrends(){
   return `
   <div class="sec-head"><h2>Trends to ${cur===todayStr()?"today":fmtShort(cur)}</h2>
     <div class="range">${[7,14,28].map(v=>`<button aria-pressed="${n===v}" data-act="range" data-v="${v}">${v} days</button>`).join("")}</div></div>
+  <div class="panel section" style="margin-bottom:20px">${skillMinutesHTML(days, lab)}</div>
   <div class="stat-row section">
     <div class="stat"><div class="v">${r0(avgK)||"—"}<small>kcal</small></div><div class="l">Avg intake (${logged.length} logged days)</div></div>
     <div class="stat"><div class="v">${r0(avgP)||"—"}<small>g</small></div><div class="l">Avg protein</div></div>
@@ -3035,6 +3045,47 @@ function renderTrends(){
     <div class="panel"><h3>Day Strain</h3>${barChart(lab,days.map(d=>+(getDay(d).recovery||{}).strain||0),{color:"var(--ink)",unit:"strain",aria:"Whoop strain"})}</div>
     <div class="panel"><h3>Body Weight <span class="nt">(${wU()})</span></h3>${lineChart(lab,bw,{color:"var(--carbs)",aria:"Body weight"})}</div>
   </div>`;
+}
+/* ---------- Skill minutes: practice time by skill, with a breakdown by area and drill ---------- */
+let skillSel = null;
+const SKILL_COLORS = ["var(--protein)","var(--train)","var(--good)","var(--carbs)","var(--recover)","var(--fat)","#E85A9B","var(--ink)","var(--muted)"];
+function skillAlloc(days){
+  const out = [];
+  days.forEach(d => getDay(d).workouts.filter(w => w.cat === "practice").forEach(w => {
+    const dur = +w.dur || 0; if(!dur) return;
+    const ex = (w.exercises||[]).filter(e => e.section);
+    if(ex.length){ const m = dur / ex.length; ex.forEach(e => out.push({d, skill: groupOf(e.section) || e.section, sub: e.section, drill: e.name || "Drill", min: m})); }
+    else if((w.sections||[]).length){ const m = dur / w.sections.length; w.sections.forEach(s => out.push({d, skill: groupOf(s) || s, sub: s, drill: w.title || w.type || "Practice", min: m})); }
+    else out.push({d, skill: "type:" + (w.type || "Practice"), sub: null, drill: w.title || w.type || "Practice", min: dur});
+  }));
+  return out;
+}
+const skillLabel = k => k.startsWith("type:") ? k.slice(5) : (PSECTIONS.find(s => s[0] === k) || [, secName(k)])[1];
+const subLabel = k => { const g = groupOf(k); return g && g !== k ? GROUPS[g].subs.find(s => s[0] === k)[1] : g === k ? "General" : secName(k); };
+function skillMinutesHTML(days, lab){
+  const A = skillAlloc(days), tot = A.reduce((a,x) => a + x.min, 0);
+  const by = {}; A.forEach(x => by[x.skill] = (by[x.skill]||0) + x.min);
+  const skills = Object.entries(by).sort((a,b) => b[1] - a[1]), max = skills.length ? skills[0][1] : 1;
+  if(skillSel && !by[skillSel]) skillSel = null;
+  const colOf = k => SKILL_COLORS[Math.max(0, skills.findIndex(s => s[0] === k)) % SKILL_COLORS.length];
+  const head = `<div class="sec-head"><div><h2>Skill Minutes</h2><p class="small muted" style="margin:2px 0 0">Practice time by skill · last ${days.length} days</p></div><span class="small muted">${r0(tot)} min total</span></div>`;
+  if(!skills.length) return head + `<p class="empty-note">No practice logged in these ${days.length} days. Practice sessions show up here by skill.</p>`;
+  const rows = skills.map(([k,m]) => `<button class="skill-row ${skillSel===k?"sel":""}" data-act="skillsel" data-v="${esc(k)}"><span class="skill-nm">${esc(skillLabel(k))}</span><span class="s2track"><span class="s2fill" style="width:${Math.max(m/max*100,2)}%;background:${colOf(k)}"></span></span><b>${r0(m)} min<small>${r0(m/tot*100)}%</small></b></button>`).join("");
+  const sel = skillSel, S = sel ? A.filter(x => x.skill === sel) : A;
+  const perDay = days.map(d => S.filter(x => x.d === d).reduce((a,x) => a + x.min, 0));
+  let brk = "";
+  if(sel){
+    const subs = {}, drills = {}; S.forEach(x => { if(x.sub) subs[x.sub] = (subs[x.sub]||0) + x.min; drills[x.drill] = (drills[x.drill]||0) + x.min; });
+    const sl = Object.entries(subs).sort((a,b) => b[1]-a[1]), dl = Object.entries(drills).sort((a,b) => b[1]-a[1]), stot = S.reduce((a,x) => a + x.min, 0);
+    const list = (arr, fmt) => arr.map(([k,m]) => `<div class="skill-brk"><span>${esc(fmt(k))}</span><span class="s2track"><span class="s2fill" style="width:${Math.max(m/arr[0][1]*100,2)}%;background:${colOf(sel)}"></span></span><b>${r0(m)} min</b></div>`).join("");
+    brk = `<div class="skill-detail"><div class="sec-head" style="margin-bottom:6px"><h3 style="margin:0">${esc(skillLabel(sel))} breakdown</h3><button class="btn ghost sm" data-act="skillsel" data-v="">Show all</button></div>
+      ${sl.length > 1 ? `<p class="small muted" style="margin:0 0 4px">By area</p>${list(sl, subLabel)}` : ""}
+      <p class="small muted" style="margin:10px 0 4px">By drill${dl.length > 12 ? " · top 12" : ""}</p>${list(dl.slice(0,12), x => x.replace(/^[^·]+ · /, ""))}
+      <p class="small muted" style="margin-top:6px">${r0(stot)} min across ${new Set(S.map(x => x.d)).size} day${new Set(S.map(x => x.d)).size===1?"":"s"}</p></div>`;
+  }
+  return head + `<div class="skill-bars">${rows}</div>${sel ? brk : `<p class="small muted" style="margin:6px 0 0">Tap a skill to break it down by area and drill.</p>`}
+    <h3 style="margin-top:14px">Minutes per day${sel ? " · " + esc(skillLabel(sel)) : ""}</h3>${barChart(lab, perDay, {color: sel ? colOf(sel) : "var(--protein)", unit:"min", aria:"Practice minutes per day"})}
+    <p class="small muted" style="margin-top:6px">A session's minutes are split evenly across its drills. Sessions with no drills count toward their type, like Team Practice.</p>`;
 }
 
 function renderTargets(){
@@ -3557,7 +3608,7 @@ function renderWkDlg(){
     ${wd.recordMode ? `<p class="small muted" style="margin:0 0 12px">Planned${(wd.sections||[]).length?" · "+esc(wd.sections.map(secName).join(" + ")):""}. Record what you did. Save keeps your changes on the plan; Complete logs it as done.</p>${gcalBtn(gcalURL(wd.title || wd.sections.map(secName).join(" + ") || (wd.cat==="practice" ? "Practice" : "Workout"), wd.date || cur, wd.time, +wd.dur || 60, (wd.exercises||[]).map(e => "• " + e.name).join("\n")))}` : ""}
     ${!wd.recordMode && wd.cat!=="practice" ? `<h3>Templates</h3><p class="small muted" style="margin:-4px 0 6px">Load a full day. PRS27 days include the warm-up and show each week's sets. You can add or remove exercises after.</p>${templateChipsHTML("wktemplate", wd.program && wd.program.day, wd.program && PRS.days[wd.program.day] ? wd.program.week : null)}` : ""}
     ${(wd.recordMode || (wd.editing && wd.cat==="practice")) ? "" : `    <h3>${wd.cat==="practice"?"What Are You Working On?":"What Are You Training?"}</h3>
-    <div class="chips sec-chips" style="margin-bottom:14px">${secsFor(wd.cat).map(([k,l]) => `<button class="chip" aria-pressed="${wd.sections.includes(k)}" data-act="wksec" data-v="${k}">${wd.sections.includes(k)?"✓":"+"} ${l}</button>`).join("")}</div>`}
+    <div class="chips sec-chips" style="margin-bottom:14px">${wd.cat==="practice" ? `<button class="chip" aria-pressed="${wd.type==="Team Practice"}" data-act="teamprac">${wd.type==="Team Practice"?"✓":"+"} Team Practice · 90 min</button>` : ""}${secsFor(wd.cat).map(([k,l]) => `<button class="chip" aria-pressed="${wd.sections.includes(k)}" data-act="wksec" data-v="${k}">${wd.sections.includes(k)?"✓":"+"} ${l}</button>`).join("")}</div>`}
     <div class="fgrid ${wd.editing && wd.cat==="practice" ? "row4" : ""}">
       ${wd.cat==="practice" ? `<label class="f">Date<input class="i" type="date" data-wk="date" value="${esc(wd.date||cur)}"></label>` : `<label class="f">Date<input class="i" type="date" data-wk="date" value="${esc(wd.date||cur)}"></label>`}
       ${wd.recordMode ? "" : `<label class="f">${wd.editing && wd.cat==="practice" ? "Session" : "Type"}<select class="i" data-wk="type">${(wd.cat==="practice" ? PTYPES : ["Training",...TYPES]).map(t=>`<option ${wd.type===t?"selected":""}>${t}</option>`).join("")}</select></label>`}
@@ -3605,7 +3656,8 @@ document.addEventListener("click", e => {
   const b = e.target.closest("[data-act]"); if(!b) return; lastClickEl = b;
   const a = b.dataset.act, v = b.dataset.v;
   switch(a){
-    case "tab": tab = v; render(); window.scrollTo({top:0}); break;
+    case "skillsel": skillSel = v || null; render(); break;
+    case "tab": tab = v; if(v === "today") cur = todayStr(); render(); window.scrollTo({top:0}); break;
     case "prevday": cur = addDays(cur,-1); render(); break;
     case "nextday": cur = addDays(cur,1); render(); break;
     case "today": cur = todayStr(); render(); break;
@@ -3736,6 +3788,7 @@ document.addEventListener("click", e => {
     case "libsec": libSec = v; { const lp = $("#libPanel"); if(lp) lp.innerHTML = libraryPanelHTML(); } break;
     case "buildfrom": openWk(null, v, null, b.dataset.cat); break;
     case "addprac": openWk(null, null, null, "practice"); break;
+    case "teamprac": if(!wd) break; if(wd.type === "Team Practice"){ wd.type = "Practice"; if(wd.title === "Team Practice") wd.title = ""; wd.dur = 60; } else { wd.type = "Team Practice"; if(!wd.title) wd.title = "Team Practice"; wd.dur = 90; } keepScroll("#wkDlg", renderWkDlg); break;
     case "plibsec": pLibSec = v; { const lp = $("#pLibPanel"); if(lp) lp.innerHTML = practiceLibHTML(); } break;
     case "s2open": s2Open = s2Open === +v ? null : +v; { const sp = $("#s2Panel"); if(sp) sp.innerHTML = s2PanelHTML(); } break;
     case "s2drills": pLibSec = v; { const lp = $("#pLibPanel"); if(lp){ lp.innerHTML = practiceLibHTML(); lp.scrollIntoView({behavior:"smooth", block:"start"}); } } break;
@@ -3879,7 +3932,7 @@ document.addEventListener("change", e => {
   if(t.dataset.chip){ fd.chip[t.dataset.chip] = t.checked; keepScroll("#foodDlg", renderFoodDlg); return; }
   if(t.dataset.est !== undefined){ fd.est[+t.dataset.est].on = t.checked; refreshFoodFoot(); return; }
   if(t.dataset.cf === "save"){ fd.custom.save = t.checked; return; }
-  if(t.dataset.wk === "type"){ wd.type = t.value; keepScroll("#wkDlg", renderWkDlg); return; }
+  if(t.dataset.wk === "type"){ wd.type = t.value; if(t.value === "Team Practice" && !wd.editing){ wd.dur = 90; if(!wd.title) wd.title = "Team Practice"; } keepScroll("#wkDlg", renderWkDlg); return; }
   if(t.dataset.prog){ const c = progConf(), P = state.profile.program = {...(state.profile.program||{})};
     if(t.dataset.prog === "active") P.active = t.checked; else if(t.value) P[t.dataset.prog] = t.value;
     if(!P.start) P.start = c.start; save("profile"); render(); return; }
