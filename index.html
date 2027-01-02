@@ -312,6 +312,8 @@ a.btn{text-decoration:none}
 .cal-day .dots i,.cal-legend i{display:inline-block;width:6px;height:6px;border-radius:50%}
 .dm{background:var(--carbs)} .dr{background:var(--recover)} .dw{background:var(--protein)} .dp{border:1.5px solid var(--muted);width:6px;height:6px;box-sizing:border-box}
 .cal-day.sel .dp{border-color:var(--bg)}
+.de{background:#E0A526;border-radius:1.5px!important}
+.ag-row.event .ag-bar{background:#E0A526}
 .cal-legend{display:flex;gap:14px;margin-top:8px;font-size:12px;color:var(--muted)}
 .cal-legend i{margin-right:5px;vertical-align:1px}
 .agenda{display:flex;flex-direction:column}
@@ -877,6 +879,8 @@ function agenda(d){
       dur: list.reduce((a,x) => a + (x.unit==="min" && num(x.amt) ? +x.amt : x.unit==="h" && num(x.amt) ? +x.amt*60 : 0), 0)})); })();
   day.workouts.forEach(w => items.push({kind:"workout", t: toMin(w.time), id:w.id, title: w.title || w.type, sub: `${r0(w.dur)} min${w.cat==="practice" ? (w.quality ? ` · Quality ${w.quality}` : "") : ` · RPE ${w.rpe}`}${(w.exercises||[]).length?` · ${w.exercises.length} ${w.cat==="practice"?"drills":"exercises"}`:""}`, dur:+w.dur||0}));
   (day.plan||[]).filter(p => !p.done).forEach(p => items.push({kind:"plan", pk:p.kind, t:toMin(p.time), id:p.id, title: p.kind==="recovery" ? "Recovery" : p.kind==="meal" ? `${MEALS_ALL.find(x=>x[0]===p.meal)[1]}${p.note?` · ${p.note}`:""}` : (p.title || (p.sections||[]).map(secName).join(" + ") || (p.kind==="practice" ? "Practice" : "Workout")), sub: p.kind==="recovery" ? `Planned · ${(p.tools||[]).map(t=>t.name).join(", ")||"Recovery"}` : p.kind!=="meal" && (p.exIds||[]).length ? `${p.dur ? p.dur+" min · " : ""}${p.exIds.length} ${p.kind==="practice"?"drills":"exercises"} planned` : p.kind==="meal" && (p.items||[]).length ? `Planned · ${r0(p.items.reduce((a,it)=>a+(+(it.n||{}).kcal||0),0))} kcal — ${p.items.map(it=>it.name).join(", ")}` : p.kind!=="meal" && p.dur ? `${p.dur} min planned` : "Planned", dur:+p.dur||0}));
+  eventsOn(d).forEach(e => { const tl = (EVENT_TYPES.find(t => t[0]===e.type) || [,"Event"])[1], st = toMin(e.time), en = toMin(e.endTime), multi = e.endDate && e.endDate > e.date;
+    items.push({kind:"event", t: st ?? null, id:e.id, title: e.title || tl, sub: [tl + (multi ? ` · day ${Math.round((parse(d) - parse(e.date)) / 864e5) + 1} of ${Math.round((parse(e.endDate) - parse(e.date)) / 864e5) + 1}` : ""), e.location].filter(Boolean).join(" · "), dur: st !== null && en !== null && en > st ? en - st : 0}); });
   const pk = progDayFor(d);
   if(pk && !progDone(d, pk)){ const P = PROGRAM.days[pk], w = progWeek(d);
     items.push({kind:"plan", pk:"workout", prog:pk, t: toMin(progConf().time), title:`OFS26-${P.n} · ${P.title}`, sub:`${P.kind==="lift"?"Lift":"Mobility / trunk · RPE 4–6"} · Week ${w}`, dur: P.kind==="lift"?75:40}); }
@@ -897,10 +901,11 @@ function timingInsights(d){
   if(d === todayStr()){ const now = new Date(), nm = now.getHours()*60+now.getMinutes(), past = times.filter(t => t <= nm); if(past.length) out.push(`<b>${fmtGap(nm - past[past.length-1])}</b> since you last ate`); }
   return out;
 }
+const eventsOn = d => (state.profile.events||[]).filter(e => e.date <= d && (e.endDate && e.endDate > e.date ? e.endDate : e.date) >= d);
 function dayDots(d){
   const day = state.days[d] || emptyDay();
   const pk = progDayFor(d), pend = (day.plan||[]).some(p => !p.done) || (pk && !progDone(d, pk));
-  return `${day.meals.length?'<i class="dm"></i>':""}${day.workouts.length?'<i class="dw"></i>':""}${Object.keys(day.tools||{}).length?'<i class="dr"></i>':""}${pend?'<i class="dp"></i>':""}`;
+  return `${day.meals.length?'<i class="dm"></i>':""}${day.workouts.length?'<i class="dw"></i>':""}${Object.keys(day.tools||{}).length?'<i class="dr"></i>':""}${pend?'<i class="dp"></i>':""}${eventsOn(d).length?'<i class="de"></i>':""}`;
 }
 function calendarPanelHTML(){
   const base = parse(cur), today = todayStr();
@@ -920,10 +925,10 @@ function calendarPanelHTML(){
   const rows = items.map(it => {
     let pre = ""; if(!nowDrawn && it.t !== null && it.t > nowM){ nowDrawn = true; pre = `<div class="ag-now"><span>${fmtTime(nowM)}</span></div>`; }
     const cls = it.kind==="plan" ? `plan ${it.pk}` : it.kind;
-    const act = it.kind==="tool" ? `data-act="recview" data-v="${esc(it.time)}"` : it.kind==="meal" ? `data-act="mealview" data-v="${esc(it.mkey)}"` : it.kind==="workout" ? `data-act="editwk" data-id="${it.id}"` : it.prog ? `data-act="startprog" data-v="${it.prog}"` : `data-act="editplan" data-id="${it.id}"`;
-    return `${pre}<button class="ag-row ${cls}" ${act}><span class="ag-t">${it.t!==null?fmtTime(it.t):"—"}${it.dur?`<small>${fmtTime(it.t+it.dur)}</small>`:""}</span>
+    const act = it.kind==="tool" ? `data-act="recview" data-v="${esc(it.time)}"` : it.kind==="meal" ? `data-act="mealview" data-v="${esc(it.mkey)}"` : it.kind==="workout" ? `data-act="editwk" data-id="${it.id}"` : it.kind==="event" ? `data-act="editevent" data-id="${it.id}"` : it.prog ? `data-act="startprog" data-v="${it.prog}"` : `data-act="editplan" data-id="${it.id}"`;
+    return `${pre}<button class="ag-row ${cls}" ${act}><span class="ag-t">${it.t!==null?fmtTime(it.t):it.kind==="event"?"All day":"—"}${it.dur?`<small>${fmtTime(it.t+it.dur)}</small>`:""}</span>
       <span class="ag-bar"></span><span class="ag-body"><b>${esc(it.title)}</b><small>${it.kind==="meal"?`${r0(it.n.kcal)} kcal · P ${r0(it.n.p)} · C ${r0(it.n.c)} · F ${r0(it.n.f)} — ${esc(it.sub)}`:esc(it.sub)}</small></span>
-      ${it.kind==="plan"?`<span class="ag-tag">${it.prog?"Program":"Planned"}</span>`:""}</button>`;
+      ${it.kind==="plan"?`<span class="ag-tag">${it.prog?"Program":"Planned"}</span>`:it.kind==="event"?`<span class="ag-tag">Event</span>`:""}</button>`;
   }).join("") + (!nowDrawn ? `<div class="ag-now"><span>${fmtTime(nowM)}</span></div>` : "");
   const ins = timingInsights(cur);
   const label = calView==="week" ? (() => { const s = addDays(cur,-base.getDay()), e = addDays(s,6); return `${parse(s).toLocaleDateString(undefined,{month:"short",day:"numeric"})} – ${parse(e).toLocaleDateString(undefined,{month:"short",day:"numeric"})}`; })() : base.toLocaleDateString(undefined,{month:"long",year:"numeric"});
@@ -932,7 +937,7 @@ function calendarPanelHTML(){
       </div></div>
     <div class="cal-nav"><button class="iconbtn" data-act="calshift" data-v="-1" aria-label="Previous">‹</button><span>${label}</span><button class="iconbtn" data-act="calshift" data-v="1" aria-label="Next">›</button></div>
     ${grid}
-    <div class="cal-legend"><span><i class="dm"></i>Meals</span><span><i class="dw"></i>Workouts</span><span><i class="dr"></i>Recovery</span><span><i class="dp"></i>Planned</span></div>
+    <div class="cal-legend"><span><i class="dm"></i>Meals</span><span><i class="dw"></i>Workouts</span><span><i class="dr"></i>Recovery</span><span><i class="dp"></i>Planned</span><span><i class="de"></i>Events</span></div>
     <h3 style="margin-top:16px">${cur===today?"Today":parse(cur).toLocaleDateString(undefined,{weekday:"long",month:"short",day:"numeric"})}</h3>
     ${items.length ? `<div class="agenda">${rows}</div>` : `<p class="empty-note">Nothing logged or planned. Tap Plan to schedule a meal or workout.</p>`}
     ${ins.length ? `<div class="insights">${ins.map(x=>`<span>${x}</span>`).join("")}</div>` : ""}`;
@@ -2963,10 +2968,20 @@ function openEvent(id){
   ed = ex ? {...ex, editing:true} : {id:null, type: (EVENT_FILTERS.find(x => x[0]===evFilter)||[])[2]?.[0] || "game", title:"", date:cur, time:"", endTime:"", endDate:"", location:"", notes:"", editing:false};
   renderEventDlg(); openDlg($("#eventDlg")); if(!ex) setTimeout(() => { const i = $("#evTitle"); if(i) i.focus(); }, 50);
 }
+function evGcalURL(e){
+  const pad = n => String(n).padStart(2,"0"), ymd = d => d.replace(/-/g, ""), end = e.endDate && e.endDate > e.date ? e.endDate : e.date;
+  const tl = (EVENT_TYPES.find(t => t[0]===e.type) || [,"Event"])[1], title = e.title || tl;
+  let dates;
+  if(!e.time || end !== e.date) dates = `${ymd(e.date)}/${ymd(addDays(end, 1))}`;
+  else { const st = toMin(e.time), en = toMin(e.endTime), fin = en !== null && en > st ? en : st + 120, f = m => `${ymd(e.date)}T${pad(Math.floor(m/60))}${pad(m%60)}00`; dates = `${f(st)}/${f(Math.min(fin, 1439))}`; }
+  const tz = (Intl.DateTimeFormat().resolvedOptions() || {}).timeZone || "";
+  return "https://calendar.google.com/calendar/render?" + new URLSearchParams({action:"TEMPLATE", text:title, dates, details: [tl, e.notes].filter(Boolean).join("\n\n") + "\n\nAdded from Split", ...(e.location ? {location:e.location} : {}), ...(tz ? {ctz:tz} : {})}).toString();
+}
 function renderEventDlg(){
   const ph = {game:"vs. Cardinals", tournament:"Perfect Game Fall Classic", workout:"Team workout", showcase:"PBR Texas Underclass", tryout:"High school tryouts", camp:"University pitching camp", clinic:"Hitting clinic", appointment:"Physical therapy", other:"Event name"}[ed.type];
   $("#eventDlg").innerHTML = `<div class="dlg-head"><h2>${ed.editing?"Edit event":"Add event"}</h2><button class="x" data-act="closedlg" aria-label="Close">×</button></div>
   <div class="dlg-body">
+    ${ed.editing ? gcalBtn(evGcalURL(ed)) : ""}
     <div class="chips" style="margin-bottom:12px">${EVENT_TYPES.map(([k,l]) => `<button class="chip" aria-pressed="${ed.type===k}" data-act="evtype" data-v="${k}">${l}</button>`).join("")}</div>
     <label class="f">Name<input class="i" id="evTitle" data-ef="title" value="${esc(ed.title)}" placeholder="${esc(ph)}" autocomplete="off"></label>
     <div class="fgrid">
