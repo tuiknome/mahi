@@ -697,7 +697,7 @@ function defaultProfile(){
 let state = { profile: defaultProfile(), days: {} };
 let cur = todayStr();
 let tab = "today";
-let trendRange = 14;
+let trendRange = 14, trendFrom = "", trendTo = "";
 let mode = "local"; // "cloud" when db is available
 let DB = null, UID = null, SAMPLE = null, ASSETS = null;
 
@@ -1080,18 +1080,18 @@ function renderPlanDlg(){
       <div class="results" id="planFoodResults" style="margin-top:-4px">${planFoodResultsHTML()}</div>
       ${planItemsHTML()}
       <label class="f" style="margin-top:14px">Note<span class="h">optional</span><input class="i" data-pf="note" value="${esc(pd.note)}" placeholder="Pre-game meal" autocomplete="off"></label>`
-    : `<div class="chips" style="margin-bottom:14px">${(pd.kind==="practice" ? PSECTIONS : SECTIONS).map(([k,l]) => `<button class="chip" aria-pressed="${pd.sections.includes(k)}" data-act="plansec" data-v="${k}">${pd.sections.includes(k)?"✓":"+"} ${l}</button>`).join("")}</div>
+    : `<div class="chips" style="margin-bottom:14px">${pd.kind==="practice" ? `<button class="chip" aria-pressed="${pd.ptype==="Team Practice"}" data-act="planteam">${pd.ptype==="Team Practice"?"✓":"+"} Team Practice · 90 min</button>` : ""}${(pd.kind==="practice" ? PSECTIONS : SECTIONS).map(([k,l]) => `<button class="chip" aria-pressed="${pd.sections.includes(k)}" data-act="plansec" data-v="${k}">${pd.sections.includes(k)?"✓":"+"} ${l}</button>`).join("")}</div>
       <div class="fgrid">
         <label class="f">Date<input class="i" type="date" data-pf="date" value="${esc(pd.date||cur)}"></label>
         <label class="f">Start<input class="i" type="time" data-pf="time" value="${esc(pd.time)}"></label>
         <label class="f">Duration (min)<input class="i" type="number" inputmode="numeric" min="0" data-pf="dur" value="${esc(pd.dur)}"></label></div>${planExHTML()}`}
   </div>
   <div class="dlg-foot" style="flex-wrap:wrap">${pd.editing?`<button class="btn btn-blue" data-act="plandup">Duplicate</button><button class="btn pl-yes" data-act="plancomplete" style="margin-right:auto">✓ Complete</button><button class="btn pl-yes" data-act="saveplan">Save</button>`
-    :`<button class="btn ghost" data-act="closedlg">Cancel</button><button class="btn" data-act="saveplan">${pd.kind==="meal"?"Save":"Add to calendar"}</button>`}</div>`;
+    :`<button class="btn ghost" data-act="closedlg">Cancel</button><button class="btn" data-act="saveplan">Save</button>`}</div>`;
 }
 function savePlan(close=true){
   const p = {id: pd.id || uid(), kind: pd.kind, time: pd.time || "12:00", done:false};
-  if(pd.kind==="meal"){ p.meal = pd.meal; p.note = (pd.note||"").trim(); p.items = (pd.items||[]).map(it => ({...it, n: planItemN(it)})); } else if(pd.kind==="recovery"){ p.tools = (pd.tools||[]).map(t => ({...t})); } else { p.title = (pd.title||"").trim(); p.sections = pd.sections; p.dur = +pd.dur||0; p.exIds = [...(pd.exIds||[])]; p.tpl = pd.tpl || null; p.tplWeek = pd.tplWeek || null; if(!p.sections.length) p.sections = [...new Set(p.exIds.map(findEx).filter(Boolean).map(e => groupOf(e.section) || e.section).filter(k => k !== "program"))]; }
+  if(pd.kind==="meal"){ p.meal = pd.meal; p.note = (pd.note||"").trim(); p.items = (pd.items||[]).map(it => ({...it, n: planItemN(it)})); } else if(pd.kind==="recovery"){ p.tools = (pd.tools||[]).map(t => ({...t})); } else { p.title = (pd.title||"").trim(); p.sections = pd.sections; if(pd.ptype) p.ptype = pd.ptype; p.dur = +pd.dur||0; p.exIds = [...(pd.exIds||[])]; p.tpl = pd.tpl || null; p.tplWeek = pd.tplWeek || null; if(!p.sections.length) p.sections = [...new Set(p.exIds.map(findEx).filter(Boolean).map(e => groupOf(e.section) || e.section).filter(k => k !== "program"))]; }
   const target = pd.date || cur;
   if(pd.editing && target !== cur) editDay(cur, d => { d.plan = (d.plan||[]).filter(x => x.id !== p.id); });
   editDay(target, d => { d.plan = d.plan || []; const i = d.plan.findIndex(x => x.id===p.id); if(i>=0) d.plan[i] = p; else d.plan.push(p); });
@@ -2296,13 +2296,17 @@ function templateChipsHTML(act, activeKey, week){
   const wk = week || prsWeek(), wAct = act === "plantemplate" ? "planprsweek" : "prsweek";
   return `<div class="tpl-group"><span class="tpl-lbl">Baseball Strong</span><div class="chips">${OFS_KEYS().map(k => { const d = PROGRAM.days[k]; return `<button class="chip" aria-pressed="${activeKey===k}" data-act="${act}" data-v="${k}" title="${esc(d.title)}">OFS26-${d.n}</button>`; }).join("")}${Object.keys(PRS.days).map(k => { const d = PRS.days[k]; return `<button class="chip" aria-pressed="${activeKey===k}" data-act="${act}" data-v="${k}" title="${esc(d.title)}">PRS27-${d.n}</button>`; }).join("")}</div></div>`;
 }
-function openProgramSession(dk){
+function openProgramSession(dk){ openProgramSessionData(dk); openProgramSessionUI(dk); }
+function openProgramSessionData(dk){
   const d = PROGRAM.days[dk], c = progConf(), w = progWeek(cur);
   wd = {id:null, type: d.kind==="lift" ? "Strength" : "Mobility", title:`OFS26-${d.n} · ${d.title}`, dur: d.kind==="lift" ? 75 : 40, rpe: d.kind==="lift" ? 7 : 5, kcal:"", dist:"", notes:"", sections:[],
     time: cur===todayStr() ? nowHM() : c.time, program:{day:dk, week: w>=1 ? w : null}, warmup:[], editing:false, libTab:null,
     exercises: PROGRAM_EX.filter(e => e.day===dk).map(e => { const f = measureFields(e.measure), blank = Object.fromEntries(f.map(([k]) => [k,""]));
       return {exId:e.id, name:e.name, section:"program", measure:e.measure, target: e.sets>1 ? `${e.sets} × ${e.reps}` : e.reps, url:e.url, sets: Array.from({length:e.sets}, () => ({...blank}))}; })};
-  renderWkDlg(); openDlg($("#wkDlg"));
+}
+function openProgramSessionUI(dk){
+  wd.progPlanned = true; const dr = (getDay(cur).progDraft||{})[dk]; if(dr) Object.assign(wd, JSON.parse(JSON.stringify(dr)));
+  wd._orig = wkSnap(); renderWkDlg(); openDlg($("#wkDlg"));
 }
 function addFinisher(){}
 
@@ -2486,7 +2490,7 @@ function plannedHTML(kind){
 function sessionFromPlan(p){
   const cat = p.kind==="practice" ? "practice" : "training";
   const exercises = (p.exIds||[]).map(findEx).filter(Boolean).map(e => ({exId:e.id, name:e.name, section:e.section, measure:e.measure, target:null, url:e.url||null, sets:[]}));
-  return {id:uid(), cat, type: cat==="practice" ? "Practice" : "Training", time:p.time||"", program:null, warmup:[], sections:[...(p.sections||[])],
+  return {id:uid(), cat, type: cat==="practice" ? (p.ptype || "Practice") : "Training", time:p.time||"", program:null, warmup:[], sections:[...(p.sections||[])],
     title: p.title || (p.sections||[]).map(secName).join(" + ") || (cat==="practice" ? "Practice" : "Workout"), dur:+p.dur||60, rpe: cat==="practice" ? 5 : 6, quality:null, kcal:0, dist:0, notes:"", exercises};
 }
 const WK_DRAFT_KEYS = ["exercises","dur","time","rpe","quality","notes","title","warmup","kcal","dist"];
@@ -2503,6 +2507,8 @@ function completePlan(id){
   toast(`${w.title} marked complete`);
 }
 function completeProgram(dk){
+  const dr = (getDay(cur).progDraft||{})[dk];
+  if(dr){ const keepWd = wd; openProgramSessionData(dk); Object.assign(wd, JSON.parse(JSON.stringify(dr))); const w = buildWk(); w.id = uid(); wd = keepWd; editDay(cur, d => d.workouts.push(w)); toast(`${w.title} marked complete`); return; }
   const d0 = PROGRAM.days[dk], c = progConf(), wk = progWeek(cur);
   const w = {id:uid(), cat:"training", type: d0.kind==="lift" ? "Strength" : "Mobility", time:c.time, program:{day:dk, week: wk>=1 ? wk : null}, warmup:[], sections:[],
     title:`OFS26-${d0.n} · ${d0.title}`, dur: d0.kind==="lift" ? 75 : 40, rpe: d0.kind==="lift" ? 7 : 5, quality:null, kcal:0, dist:0, notes:"",
@@ -2520,23 +2526,35 @@ function dupLabel(){
   return `Recovery · ${toolSummary(cur).join(", ")}`;
 }
 function openDup(t, id){
-  dup = {t, id, date: addDays(cur, 1), as: "planned"};
+  dup = {t, id, dates: [addDays(cur, 1)], as: "planned"};
+  renderDupDlg(); openDlg($("#dupDlg"));
+}
+function renderDupDlg(){
+  const quick = [["Next 3 days", [1,2,3].map(i => addDays(cur,i))], ["Next 7 days", [1,2,3,4,5,6,7].map(i => addDays(cur,i))], ["Same day, next 4 weeks", [1,2,3,4].map(i => addDays(cur,i*7))]];
   $("#dupDlg").innerHTML = `<div class="dlg-head"><h2>Duplicate</h2><button class="x" data-act="closedlg" aria-label="Close">×</button></div>
   <div class="dlg-body">
     <p style="font-weight:600;margin-bottom:12px">${esc(dupLabel())}</p>
-    <label class="f">Copy to<input class="i" type="date" data-dup="date" value="${esc(dup.date)}"></label>
-    <label class="f">Add it as<div class="seg" role="group" style="margin-top:6px"><button type="button" data-act="dupas" data-v="planned" aria-pressed="true">Planned</button><button type="button" data-act="dupas" data-v="completed" aria-pressed="false">Completed</button></div></label>
+    <p class="small muted" style="margin:0 0 6px">Copy to</p>
+    <div class="chips" style="margin-bottom:10px">${quick.map(([l,ds],i) => `<button class="chip" data-act="dupquick" data-v="${i}" aria-pressed="${JSON.stringify(ds)===JSON.stringify(dup.dates)}">${l}</button>`).join("")}</div>
+    ${dup.dates.map((d,i) => `<div style="display:flex;gap:8px;align-items:center;margin-bottom:8px"><input class="i" type="date" data-dupi="${i}" value="${esc(d)}" style="flex:1"><span class="small muted" style="width:76px">${parse(d).toLocaleDateString(undefined,{weekday:"short"})}</span>${dup.dates.length>1?`<button class="x" data-act="dupdel" data-v="${i}" aria-label="Remove date">×</button>`:""}</div>`).join("")}
+    <button class="linkbtn" data-act="dupadd" style="margin-bottom:14px">+ Add another day</button>
+    <label class="f">Add it as<div class="seg" role="group" style="margin-top:6px"><button type="button" data-act="dupas" data-v="planned" aria-pressed="${dup.as==="planned"}">Planned</button><button type="button" data-act="dupas" data-v="completed" aria-pressed="${dup.as==="completed"}">Completed</button></div></label>
     <p class="small muted">Planned shows it on that day's calendar with a Complete button. Completed logs it straight away${dup.t==="session" ? ", including any sets you entered" : ""}.</p>
   </div>
-  <div class="dlg-foot"><button class="btn ghost" data-act="closedlg">Cancel</button><button class="btn" data-act="dupsave">Duplicate</button></div>`;
-  openDlg($("#dupDlg"));
+  <div class="dlg-foot"><button class="btn ghost" data-act="closedlg">Cancel</button><button class="btn" data-act="dupsave">Duplicate${dup.dates.length>1?` to ${dup.dates.length} days`:""}</button></div>`;
 }
 function planFromSession(w){
   const cat = w.cat==="practice" ? "practice" : "workout";
-  return {id:uid(), kind:cat, time:w.time || (cat==="practice" ? "17:00" : progConf().time), done:false, title:w.title||"", sections:[...(w.sections||[])], dur:+w.dur||60, exIds:(w.exercises||[]).map(e => e.exId).filter(Boolean)};
+  return {id:uid(), kind:cat, ...(w.type==="Team Practice" ? {ptype:"Team Practice"} : {}), time:w.time || (cat==="practice" ? "17:00" : progConf().time), done:false, title:w.title||"", sections:[...(w.sections||[])], dur:+w.dur||60, exIds:(w.exercises||[]).map(e => e.exId).filter(Boolean)};
 }
 function saveDup(){
-  const target = dup.date || cur, day0 = getDay(cur), asPlan = dup.as === "planned";
+  const dates = [...new Set((dup.dates||[]).filter(Boolean))].sort(); if(!dates.length) return;
+  let msg = ""; dates.forEach(t => { msg = saveDupTo(t); });
+  const asPlan = dup.as === "planned"; closeDlg($("#dupDlg"));
+  toast(`${msg} duplicated to ${dates.length > 1 ? dates.length + " days" : dates[0]===cur ? "the same day" : fmtShort(dates[0])} as ${asPlan ? "planned" : "completed"}`);
+}
+function saveDupTo(target){
+  const day0 = getDay(cur), asPlan = dup.as === "planned";
   let msg = "";
   if(dup.t==="session"){
     const w = day0.workouts.find(x => x.id===dup.id); if(!w) return;
@@ -2566,8 +2584,7 @@ function saveDup(){
     else editDay(target, d => { d.tools = d.tools || {}; tools.forEach(t => { d.tools[t.id] = {name:t.name, unit:t.unit, amt:t.amt, temp:t.temp ?? null, hasTemp:t.hasTemp}; }); });
     msg = "Recovery";
   }
-  closeDlg($("#dupDlg"));
-  toast(`${msg} duplicated to ${target===cur ? "the same day" : fmtShort(target)} as ${asPlan ? "planned" : "completed"}`);
+  return msg;
 }
 function plannedItemsHTML_unused(){}
 function renderTraining(){
@@ -2937,8 +2954,8 @@ function lineChart(labels, values, o={}){
   return `<svg class="chart" viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc(o.aria||"chart")}">${ticks}<path d="${path}" fill="none" stroke="${o.color}" stroke-width="2"/>${dots}${xl}</svg>`;
 }
 /* ---------- Events: games, tournaments, showcases, tryouts, camps, clinics, appointments ---------- */
-const EVENT_TYPES = [["game","Game","var(--train)"],["tournament","Tournament","var(--train)"],["showcase","Showcase","var(--protein)"],["tryout","Tryout","var(--protein)"],["workout","Workout","var(--good)"],["camp","Camp","var(--good)"],["clinic","Clinic","var(--good)"],["appointment","Appointment","var(--recover)"],["other","Other","var(--muted)"]];
-const EVENT_FILTERS = [["all","All"],["games","Games",["game","tournament"]],["workouts","Workouts",["workout","camp","clinic"]],["showcases","Showcases",["showcase","tryout"]],["appointments","Appointments",["appointment"]]];
+const EVENT_TYPES = [["game","Game","var(--train)"],["tournament","Tournament","var(--train)"],["showcase","Showcase","var(--protein)"],["tryout","Tryout","var(--protein)"],["workout","Workout","var(--good)"],["camp","Camp","var(--good)"],["clinic","Clinic","var(--good)"],["appointment","Appointment","var(--recover)"],["nil","NIL","var(--carbs)"],["other","Other","var(--muted)"]];
+const EVENT_FILTERS = [["all","All"],["games","Games",["game","tournament"]],["workouts","Workouts",["workout","camp","clinic"]],["showcases","Showcases",["showcase","tryout"]],["appointments","Appointments",["appointment"]],["nil","NIL",["nil"]]];
 let evFilter = "all", evShowPast = false, ed = null;
 const evType = k => EVENT_TYPES.find(t => t[0]===k) || EVENT_TYPES[EVENT_TYPES.length-1];
 const evEnd = e => e.endDate && e.endDate > e.date ? e.endDate : e.date;
@@ -2969,7 +2986,7 @@ function renderEvents(){
   <div class="chips section" style="margin-bottom:16px">${EVENT_FILTERS.map(([k,l]) => `<button class="chip" aria-pressed="${evFilter===k}" data-act="evfilter" data-v="${k}">${l}</button>`).join("")}</div>
   ${next ? `<div class="panel section ev-next"><p class="small muted" style="margin:0 0 4px">Next up · ${evRel(next)}</p>${evRowHTML(next)}</div>` : ""}
   <div class="panel section"><div class="sec-head"><h3 style="margin:0">${next ? "Later" : "Upcoming"}</h3><span class="small muted">${Math.max(0, up.length - (next?1:0)) || ""}</span></div>
-    ${up.length > (next?1:0) ? up.slice(next?1:0).map(evRowHTML).join("") : `<p class="empty-note">${up.length ? "Nothing else coming up." : "No upcoming events. Tap + Event to add a game, workout, showcase or appointment."}</p>`}</div>
+    ${up.length > (next?1:0) ? up.slice(next?1:0).map(evRowHTML).join("") : `<p class="empty-note">${up.length ? "Nothing else coming up." : "No upcoming events. Tap + Event to add a game, workout, showcase, appointment or NIL event."}</p>`}</div>
   ${past.length ? `<div class="panel section"><div class="sec-head"><h3 style="margin:0">Past</h3><button class="btn ghost sm" data-act="evpast">${evShowPast ? "Hide" : `Show ${past.length}`}</button></div>${evShowPast ? past.slice(0,50).map(evRowHTML).join("") : ""}</div>` : ""}`;
 }
 function openEvent(id){
@@ -2987,7 +3004,7 @@ function evGcalURL(e){
   return "https://calendar.google.com/calendar/render?" + new URLSearchParams({action:"TEMPLATE", text:title, dates, details: [tl, e.notes].filter(Boolean).join("\n\n") + "\n\nAdded from Split", ...(e.location ? {location:e.location} : {}), ...(tz ? {ctz:tz} : {})}).toString();
 }
 function renderEventDlg(){
-  const ph = {game:"vs. Cardinals", tournament:"Perfect Game Fall Classic", workout:"Team workout", showcase:"PBR Texas Underclass", tryout:"High school tryouts", camp:"University pitching camp", clinic:"Hitting clinic", appointment:"Physical therapy", other:"Event name"}[ed.type];
+  const ph = {game:"vs. Cardinals", tournament:"Perfect Game Fall Classic", workout:"Team workout", showcase:"PBR Texas Underclass", tryout:"High school tryouts", camp:"University pitching camp", clinic:"Hitting clinic", appointment:"Physical therapy", nil:"Brand photo shoot or appearance", other:"Event name"}[ed.type];
   $("#eventDlg").innerHTML = `<div class="dlg-head"><h2>${ed.editing?"Edit event":"Add event"}</h2><button class="x" data-act="closedlg" aria-label="Close">×</button></div>
   <div class="dlg-body">
     ${ed.editing ? gcalBtn(evGcalURL(ed)) : ""}
@@ -3011,7 +3028,11 @@ function saveEvent(){
   save("profile"); closeDlg($("#eventDlg")); render(); toast(ed.editing ? "Event saved" : `${e.title || evType(e.type)[1]} added`);
 }
 function renderTrends(){
-  const n = trendRange, days = Array.from({length:n},(_,i)=>addDays(cur,i-n+1)), T = state.profile.targets;
+  const custom = trendRange === "custom";
+  let days;
+  if(custom){ const a = trendFrom || addDays(cur,-13), b = trendTo || cur, [s,e] = a <= b ? [a,b] : [b,a], len = Math.min(366, Math.round((parse(e)-parse(s))/864e5) + 1); days = Array.from({length:len},(_,i)=>addDays(s,i)); }
+  else days = Array.from({length:trendRange},(_,i)=>addDays(cur,i-trendRange+1));
+  const n = days.length, T = state.profile.targets;
   const lab = days.map(d => { const x = parse(d); return n<=7 ? x.toLocaleDateString(undefined,{weekday:"short"}) : `${x.getMonth()+1}/${x.getDate()}`; });
   const kc = days.map(d=>totals(getDay(d)).kcal), pr = days.map(d=>totals(getDay(d)).p);
   const loads = days.map(dayLoad), sleep = days.map(d=>{const r=getDay(d).recovery||{};return num(r.sleep)?+r.sleep:0;});
@@ -3023,8 +3044,9 @@ function renderTrends(){
   const sc = days.map(suppCounts).filter(c=>c.total), adh = sc.length ? sc.reduce((a,c)=>a+c.done/c.total,0)/sc.length*100 : null;
   const sess = days.reduce((s,d)=>s+getDay(d).workouts.length,0);
   return `
-  <div class="sec-head"><h2>Trends to ${cur===todayStr()?"today":fmtShort(cur)}</h2>
-    <div class="range">${[7,14,28].map(v=>`<button aria-pressed="${n===v}" data-act="range" data-v="${v}">${v} days</button>`).join("")}</div></div>
+  <div class="sec-head"><h2>Trends ${custom ? `${fmtShort(days[0])} – ${fmtShort(days[n-1])}` : `to ${cur===todayStr()?"today":fmtShort(cur)}`}</h2>
+    <div class="range">${[7,14,28].map(v=>`<button aria-pressed="${!custom && trendRange===v}" data-act="range" data-v="${v}">${v} days</button>`).join("")}<button aria-pressed="${custom}" data-act="range" data-v="custom">Custom</button></div></div>
+  ${custom ? `<div class="fgrid section" style="max-width:440px;margin-bottom:16px"><label class="f">From<input class="i" type="date" data-trf="from" value="${esc(days[0])}" max="${esc(days[n-1])}"></label><label class="f">To<input class="i" type="date" data-trf="to" value="${esc(days[n-1])}" min="${esc(days[0])}"></label></div>${n>=366?`<p class="small muted" style="margin:-8px 0 12px">Showing the first 366 days of that range.</p>`:""}` : ""}
   <div class="panel section" style="margin-bottom:20px">${skillMinutesHTML(days, lab)}</div>
   <div class="stat-row section">
     <div class="stat"><div class="v">${r0(avgK)||"—"}<small>kcal</small></div><div class="l">Avg intake (${logged.length} logged days)</div></div>
@@ -3068,7 +3090,7 @@ function skillMinutesHTML(days, lab){
   const skills = Object.entries(by).sort((a,b) => b[1] - a[1]), max = skills.length ? skills[0][1] : 1;
   if(skillSel && !by[skillSel]) skillSel = null;
   const colOf = k => SKILL_COLORS[Math.max(0, skills.findIndex(s => s[0] === k)) % SKILL_COLORS.length];
-  const head = `<div class="sec-head"><div><h2>Skill Minutes</h2><p class="small muted" style="margin:2px 0 0">Practice time by skill · last ${days.length} days</p></div><span class="small muted">${r0(tot)} min total</span></div>`;
+  const head = `<div class="sec-head"><div><h2>Skill Minutes</h2><p class="small muted" style="margin:2px 0 0">Practice time by skill · ${fmtShort(days[0])} – ${fmtShort(days[days.length-1])}</p></div><span class="small muted">${r0(tot)} min total</span></div>`;
   if(!skills.length) return head + `<p class="empty-note">No practice logged in these ${days.length} days. Practice sessions show up here by skill.</p>`;
   const rows = skills.map(([k,m]) => `<button class="skill-row ${skillSel===k?"sel":""}" data-act="skillsel" data-v="${esc(k)}"><span class="skill-nm">${esc(skillLabel(k))}</span><span class="s2track"><span class="s2fill" style="width:${Math.max(m/max*100,2)}%;background:${colOf(k)}"></span></span><b>${r0(m)} min<small>${r0(m/tot*100)}%</small></b></button>`).join("");
   const sel = skillSel, S = sel ? A.filter(x => x.skill === sel) : A;
@@ -3554,7 +3576,7 @@ function openWk(id, sec, plan, cat){
   const ex = id ? getDay(cur).workouts.find(w=>w.id===id) : null;
   cat = ex ? (ex.cat || "training") : (cat || (sec && isPracticeSec(sec) ? "practice" : "training"));
   wd = ex ? JSON.parse(JSON.stringify(ex)) : {id:null, cat, type: cat==="practice" ? "Practice" : "Training", title:"", dur:60, rpe: cat==="practice" ? 5 : 6, quality:null, kcal:"", dist:"", notes:"", exercises:[], sections: sec ? [sec] : []};
-  if(plan && !ex){ wd.sections = [...(plan.sections||[])]; wd.title = plan.title||""; wd.dur = plan.dur||60; wd.time = plan.time; wd.planId = plan.id; wd.exercises = wd.exercises || []; (plan.exIds||[]).forEach(id => { const e = findEx(id); if(e) addExToSession(e); });
+  if(plan && !ex){ wd.sections = [...(plan.sections||[])]; wd.title = plan.title||""; if(plan.ptype) wd.type = plan.ptype; wd.dur = plan.dur||60; wd.time = plan.time; wd.planId = plan.id; wd.exercises = wd.exercises || []; (plan.exIds||[]).forEach(id => { const e = findEx(id); if(e) addExToSession(e); });
     if(plan.tpl && PRS.days[plan.tpl]){ applyPrs(plan.tpl, plan.tplWeek || prsWeek()); wd.dur = plan.dur || 75; if(plan.title) wd.title = plan.title; }
     else if(plan.tpl && PROGRAM.days[plan.tpl]){ applyTemplate(plan.tpl); wd.dur = plan.dur || wd.dur; if(plan.title) wd.title = plan.title; } }
   if(!wd.time && !ex) wd.time = cur===todayStr() ? nowHM() : "17:00";
@@ -3628,7 +3650,7 @@ function renderWkDlg(){
     ${libHTML}`}`}
     <label class="f" style="margin-top:16px">Notes<textarea class="i" data-wk="notes" placeholder="How it felt, splits, anything to remember">${esc(wd.notes)}</textarea></label>
   </div>
-  <div class="dlg-foot" style="flex-wrap:wrap">${wd.recordMode ? `<button class="btn pl-no" data-act="delplanrec">Delete</button><button class="btn pl-yes" data-act="wkmodify" style="margin-right:auto">Edit</button><button class="btn pl-yes" data-act="savewk">✓ Complete</button><button class="btn" data-act="savewkdraft">Save</button>` : `<button class="btn btn-blue" data-act="dupwkdlg" style="margin-right:auto">Duplicate</button><button class="btn pl-yes" data-act="savewk">Save</button>`}</div>`;
+  <div class="dlg-foot" style="flex-wrap:wrap">${wd.progPlanned ? `<span style="margin-right:auto"></span><button class="btn pl-yes" data-act="savewk">✓ Complete</button><button class="btn" data-act="savewkdraft">Save</button>` : wd.recordMode ? `<button class="btn pl-no" data-act="delplanrec">Delete</button><button class="btn pl-yes" data-act="wkmodify" style="margin-right:auto">Edit</button><button class="btn pl-yes" data-act="savewk">✓ Complete</button><button class="btn" data-act="savewkdraft">Save</button>` : `<button class="btn btn-blue" data-act="dupwkdlg" style="margin-right:auto">Duplicate</button><button class="btn pl-yes" data-act="savewk">Save</button>`}</div>`;
 }
 function saveWk(){ if(!wd || wd._saved) return;
   try { saveWkInner(); wd._saved = true; } catch(err){ console.error(err); toast("Couldn't save: " + ((err && err.message) || err)); } }
@@ -3677,7 +3699,7 @@ document.addEventListener("click", e => {
     case "planmodify": pd.view = "edit"; renderPlanDlg(); break;
     case "plankind": if(pd.kind !== v && v !== "meal"){ pd.sections = []; pd.exIds = []; } pd.kind = v; if(v!=="meal" && (!pd.time || Object.values(MEAL_TIME).includes(pd.time))) pd.time = "17:00"; if(v==="meal") pd.time = mealTimeFor(pd.date||cur, pd.meal); renderPlanDlg(); break;
     case "plansec": { const i = pd.sections.indexOf(v); if(i>=0) pd.sections.splice(i,1); else pd.sections.push(v); keepScroll("#planDlg", renderPlanDlg); break; }
-    case "saveplan": try { savePlan(); } catch(err){ console.error(err); toast("Couldn't add to calendar: " + ((err && err.message) || err)); } break;
+    case "saveplan": try { savePlan(); } catch(err){ console.error(err); toast("Couldn't save: " + ((err && err.message) || err)); } break;
     case "delplan": { const id = pd.id; closeDlg($("#planDlg")); editDay(cur, d => d.plan = (d.plan||[]).filter(x => x.id!==id)); toast("Removed from calendar"); break; }
     case "planpick": { const k = b.dataset.key, f = allFoods().find(x => (x.mine ? "m:"+x.id : "b:"+x.idx) === k); if(f){ pd.items.push(f.mine ? {name:f.name, per:f.per, serv:true, rest:!!f.rest, qty:1} : {name:f.name, per:f.per, serv:false, unit:f.unit, ug:f.ug, inUnits:true, qty:1}); keepScroll("#planDlg", renderPlanDlg); toast(`Added ${f.name}`); } break; }
     case "planex": { pd.tpl = null; const i = pd.exIds.indexOf(v); if(i>=0) pd.exIds.splice(i,1); else pd.exIds.push(v); keepScroll("#planDlg", renderPlanDlg); break; }
@@ -3698,10 +3720,14 @@ document.addEventListener("click", e => {
     case "wktemplate": { const had = wd.exercises.length; if(PRS.days[v]) applyPrs(v, prsWeek()); else applyTemplate(v); keepScroll("#wkDlg", renderWkDlg); toast(`Loaded ${tplTag(v)}${had ? " (replaced your exercises)" : ""}`); break; }
     case "prsweek": { state.profile.prsWeek = +v; save("profile"); if(wd && wd.program && PRS.days[wd.program.day]){ applyPrs(wd.program.day, +v); toast(`${tplTag(wd.program.day)} · Week ${v} loaded`); } keepScroll("#wkDlg", renderWkDlg); break; }
     case "planprsweek": { pd.tplWeek = +v; state.profile.prsWeek = +v; save("profile"); keepScroll("#planDlg", renderPlanDlg); break; }
+    case "planteam": if(pd.ptype === "Team Practice"){ pd.ptype = ""; if(pd.title === "Team Practice") pd.title = ""; pd.dur = 60; } else { pd.ptype = "Team Practice"; if(!pd.title) pd.title = "Team Practice"; pd.dur = 90; } keepScroll("#planDlg", renderPlanDlg); break;
     case "plantemplate": if(PRS.days[v]){ const d = PRS.days[v]; pd.tpl = v; pd.tplWeek = pd.tplWeek || prsWeek(); pd.exIds = [...new Set(PRS_EX.filter(e => e.day===v).map(e => e.id))]; pd.title = `PRS27-${d.n} · ${d.title}`; pd.dur = 75; pd.sections = ["ofs"]; keepScroll("#planDlg", renderPlanDlg); break; } { const d = PROGRAM.days[v]; pd.tpl = v; pd.exIds = PROGRAM_EX.filter(e => e.day===v).map(e => e.id); pd.title = `OFS26-${d.n} · ${d.title}`; pd.dur = d.kind==="lift" ? 75 : 40; if(!pd.sections.includes("ofs")) pd.sections = ["ofs"]; keepScroll("#planDlg", renderPlanDlg); break; }
     case "dupopen": openDup(b.dataset.t, b.dataset.id); break;
     case "planrecdup": { if(!pd || !pd.id) break; const id = pd.id, target = pd.date || cur; closeDlg($("#planDlg")); if(target !== cur){ cur = target; render(); } setTimeout(() => openDup("plan", id), 50); break; }
     case "dupas": dup.as = v; document.querySelectorAll('#dupDlg [data-act="dupas"]').forEach(x => x.setAttribute("aria-pressed", x.dataset.v===v)); break;
+    case "dupadd": { const last = dup.dates[dup.dates.length-1] || cur; dup.dates.push(addDays(last, 1)); renderDupDlg(); break; }
+    case "dupdel": dup.dates.splice(+v, 1); renderDupDlg(); break;
+    case "dupquick": { const q = [[1,2,3].map(i => addDays(cur,i)), [1,2,3,4,5,6,7].map(i => addDays(cur,i)), [1,2,3,4].map(i => addDays(cur,i*7))][+v]; dup.dates = q; renderDupDlg(); break; }
     case "dupsave": try { saveDup(); } catch(err){ console.error(err); toast("Couldn't duplicate: " + ((err && err.message) || err)); } break;
     case "logplanfallback": { const p = savePlan(false); closeDlg($("#planDlg")); if(p.kind==="meal") openFood(p.meal, {time:p.time, planId:p.id}); else openWk(null, null, p, p.kind==="practice" ? "practice" : "training"); break; }
     case "delfood": editDay(cur, d => d.meals = d.meals.filter(m=>m.id!==b.dataset.id)); toast("Removed"); break;
@@ -3713,7 +3739,7 @@ document.addEventListener("click", e => {
       askConfirm(`Delete this ${kind}? This can't be undone.`, "Delete").then(ok => { if(!ok) return; editDay(cur, d => d.workouts = d.workouts.filter(w => w.id!==id)); if(wd) wd._saved = true; closeDlg($("#wkDlg")); toast(kind==="practice" ? "Practice deleted" : "Session deleted"); }); break; }
     case "delwk": { const id = b.dataset.id; askConfirm("Delete this session?", "Delete").then(ok => { if(ok) editDay(cur, d => d.workouts = d.workouts.filter(w=>w.id!==id)); }); break; }
     case "recscale": { const f = b.dataset.f, n = +v; editDay(cur, d => { d.recovery = d.recovery||{}; d.recovery[f] = d.recovery[f]===n ? null : n; }); break; }
-    case "range": trendRange = +v; render(); break;
+    case "range": if(v === "custom"){ if(trendRange !== "custom"){ const n0 = +trendRange || 14; trendFrom = addDays(cur, -(n0-1)); trendTo = cur; } trendRange = "custom"; } else trendRange = +v; render(); break;
     case "applycalc": { const x = calcTargets(); if(x.kcal>0){ Object.assign(state.profile.targets, x); save("profile"); render(); toast("Targets updated"); } break; }
     case "clearday": askConfirm("Clear everything logged on this day?", "Clear day").then(ok => { if(ok){ delete state.days[cur]; save("day-"+cur); render(); toast("Day cleared"); } }); break;
     case "resetall": askConfirm("Delete all meals, sessions, check-ins, saved foods and targets? This can't be undone.", "Delete everything").then(ok => { if(ok) resetAll(); }); break;
@@ -3761,7 +3787,10 @@ document.addEventListener("click", e => {
     case "addset": { const ex = wd.exercises[+b.dataset.ex], last = ex.sets[ex.sets.length-1] || {}; ex.sets.push({...last}); renderWkDlg(); break; }
     case "delset": wd.exercises[+b.dataset.ex].sets.splice(+b.dataset.set,1); renderWkDlg(); break;
     case "savewk": saveWk(); break;
-    case "savewkdraft": { if(!wd || !wd.planId) break; const snap = wkSnap(), id = wd.planId;
+    case "savewkdraft": if(wd && wd.progPlanned && wd.program){ const snap = wkSnap(), dk = wd.program.day;
+        if(snap !== wd._orig){ editDay(cur, d => { d.progDraft = {...(d.progDraft||{}), [dk]: JSON.parse(snap)}; }); toast("Changes saved · still planned"); } else toast("No changes to save");
+        wd._saved = true; closeDlg($("#wkDlg")); break; }
+      { if(!wd || !wd.planId) break; const snap = wkSnap(), id = wd.planId;
       if(snap !== wd._orig){ let w = null; try { w = buildWk(); } catch(err){}
         editDay(cur, d => { const p = (d.plan||[]).find(x => x.id === id); if(p){ p.draft = JSON.parse(snap); if(w) p.draftW = w; if(wd.time) p.time = wd.time; if(+wd.dur) p.dur = +wd.dur; } });
         toast("Changes saved · still planned"); } else toast("No changes to save");
@@ -3877,6 +3906,7 @@ document.addEventListener("input", e => {
   if(t.dataset.swspeed !== undefined){ wd.exercises[+t.dataset.swspeed]._speed = t.value; return; }
   if(t.dataset.swev !== undefined){ wd.exercises[+t.dataset.swev]._ev = t.value; return; }
   if(t.dataset.plvelo !== undefined){ wd.exercises[+t.dataset.plvelo]._velo = t.value; return; }
+  if(t.dataset.dupi !== undefined){ if(dup){ dup.dates[+t.dataset.dupi] = t.value; const s = t.nextElementSibling; if(s && t.value) s.textContent = parse(t.value).toLocaleDateString(undefined,{weekday:"short"}); } return; }
   if(t.dataset.dup){ if(dup) dup[t.dataset.dup] = t.value; return; }
   if(t.dataset.tl){ tl[t.dataset.tl] = t.value; return; }
   if(t.dataset.tla !== undefined){ tl.items[+t.dataset.tla].amt = t.value; return; }
@@ -3937,6 +3967,7 @@ document.addEventListener("change", e => {
     if(t.dataset.prog === "active") P.active = t.checked; else if(t.value) P[t.dataset.prog] = t.value;
     if(!P.start) P.start = c.start; save("profile"); render(); return; }
   if(t.id === "vidFile"){ const f = t.files && t.files[0]; t.value = ""; uploadVid(f); return; }
+  if(t.dataset.trf){ if(t.value){ if(t.dataset.trf === "from") trendFrom = t.value; else trendTo = t.value; render(); } return; }
   if(t.dataset.mealtime){ const M = state.profile.mealTimes = {...(state.profile.mealTimes||{})}; if(t.value) M[t.dataset.mealtime] = t.value; else delete M[t.dataset.mealtime]; save("profile"); render(); return; }
   if(t.dataset.pref){ state.profile[t.dataset.pref] = t.type==="checkbox" ? t.checked : t.value; save("profile"); render(); return; }
   if(t.dataset.calc === "hft" || t.dataset.calc === "hin"){ const ft = +((document.querySelector('[data-calc="hft"]')||{}).value || 0), inch = +((document.querySelector('[data-calc="hin"]')||{}).value || 0);
